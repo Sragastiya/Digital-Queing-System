@@ -164,7 +164,7 @@ class CalledCancellationTest extends TestCase
     {
         $url = '/staf/pengaturan/panggilan-otomatis';
         $payload = ['queue_type' => QueueType::Takeaway->value, 'enabled' => '1'];
-        QueueSetting::findOrFail(1)->update(['estimate_interval_minutes' => 5]);
+        QueueSetting::findOrFail(1)->update(['dine_in_seed_minutes' => 2.5, 'takeaway_seed_minutes' => 5]);
 
         $this->get('/staf/status')->assertRedirect(route('login'));
         $this->post($url, $payload)->assertRedirect(route('login'));
@@ -178,7 +178,8 @@ class CalledCancellationTest extends TestCase
         $settings = QueueSetting::findOrFail(1);
         $this->assertTrue($settings->auto_call_takeaway);
         $this->assertFalse($settings->auto_call_dine_in);
-        $this->assertSame(5, $settings->estimate_interval_minutes);
+        $this->assertSame(2.5, $settings->dine_in_seed_minutes);
+        $this->assertSame(5.0, $settings->takeaway_seed_minutes);
 
         $this->post($url, array_replace($payload, ['enabled' => '0']))->assertRedirect();
         $this->assertFalse($settings->fresh()->auto_call_takeaway);

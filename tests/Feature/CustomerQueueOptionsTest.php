@@ -47,7 +47,7 @@ class CustomerQueueOptionsTest extends TestCase
         $this->freezeTime();
         $queue = app(QueueService::class);
         $staff = User::factory()->create();
-        QueueSetting::findOrFail(1)->update(['estimate_interval_minutes' => 4]);
+        QueueSetting::findOrFail(1)->update(['dine_in_seed_minutes' => 2]);
         [$called] = $this->issue();
         $called = $queue->callNext((string) Str::uuid(), $staff->id, QueueType::DineIn);
         $calledState = $called->getRawOriginal();
@@ -79,7 +79,10 @@ class CustomerQueueOptionsTest extends TestCase
         $this->assertSame($nextNumber, QueueSetting::findOrFail(1)->next_number);
         $snapshot = app(WaitEstimateService::class)->snapshot(QueueType::DineIn, $source->fresh());
         $this->assertSame(3, $snapshot['ahead']);
-        $this->assertSame(12, $snapshot['estimate_minutes']);
+        $this->assertSame(9, $snapshot['people_ahead']);
+        $this->assertSame(18, $snapshot['estimate_minutes']);
+        $this->assertSame(15, $snapshot['estimate_min']);
+        $this->assertSame(20, $snapshot['estimate_max']);
         $this->assertSame(5, $snapshot['waiting_count']);
         $event = QueueEvent::where('operation_id', $operation)->firstOrFail();
         $this->assertSame('give_turn', $event->action);

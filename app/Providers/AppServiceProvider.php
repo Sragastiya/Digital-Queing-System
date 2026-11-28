@@ -17,5 +17,6 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('staff-login', fn (Request $request) => Limit::perMinute(5)->by($request->ip()));
         RateLimiter::for('queue-write', fn (Request $request) => Limit::perMinute(20)->by($request->ip()));
         RateLimiter::for('ticket-status', fn (Request $request) => Limit::perMinute(120)->by($request->ip()));
+        RateLimiter::for('registration-status', fn (Request $request) => Limit::perMinute(120)->by($request->ip()));
     }
 }

@@ -1,5 +1,34 @@
 # Verifikasi dan pekerjaan lanjutan
 
+## Operasional restoran dan jam pendaftaran — 27 November 2026
+
+- **91 pengujian, 1.177 assertion** lulus masing-masing di SQLite :memory: dan MySQL pbl_testing. Pemeriksaan mencakup izin staf, jeda kedua layanan, pembekuan dan pergeseran deadline, penutupan dengan riwayat, buka kembali, jam WITA yang melintasi tengah malam, batas sebelum tutup, serta batas ETA sebelum pembulatan.
+- MySQL pbl_concurrency lulus. Penutupan serentak dengan pendaftaran menghasilkan tiket yang ditolak atau dibatalkan dengan riwayat. Tiket Hadir tetap utuh.
+- Pada aplikasi sementara, browser menguji panggilan, jeda aktual pada tiket yang sedang dipantau, melanjutkan hitung mundur, dialog tutup, pembatalan dengan alasan restoran ditutup, buka kembali, serta batas jam pada form yang sudah dibuka tanpa menghilangkan isian pelanggan.
+- Migration mula-mula diuji pada database terisolasi.
+- Setelah pengguna menyetujui aktivasi lokal, kedua migration kuota dan operasional diterapkan pada database SQLite yang digunakan checkout. Backup privat lolos pemeriksaan integritas dan SHA-256 sebelum migration. Perbandingan sebelum/sesudah mengonfirmasi 10 tiket, 35 event, 1 akun staf, dan nilai pengaturan lama tetap identik. Dasbor staf merender tombol Jeda layanan dan mode tetap Berjalan.
+
+## Kuota aktif dan pratinjau panggilan — 27 November 2026
+
+- **86 pengujian, 1.002 assertion** lulus masing-masing di SQLite :memory: dan MySQL pbl_testing. Cakupan baru memeriksa kuota per layanan, pembukaan kembali setelah tiket terminal, pengaturan staf, penambahan manual, penolakan pindah layanan tanpa mengubah tiket asal, retry, kandidat panggilan yang sudah berubah, dan regresi F7.
+- MySQL pbl_concurrency membuktikan bahwa dua pendaftaran serentak hanya dapat mengisi satu slot terakhir. Pemeriksaan sebelumnya untuk konflik panggilan, pembatalan, pindah layanan, dan aksi F7 juga lulus.
+- Pada aplikasi Laravel dengan database SQLite sementara, pelanggan melihat status Penuh dan tombol nonaktif. Perubahan kuota oleh staf membuka kembali form yang sudah terbuka tanpa menghapus nama yang diisi. Panggilan staf memanggil tiket yang ditampilkan di pratinjau.
+- Pemeriksaan sintaks JavaScript dan whitespace lulus. Migration kuota diuji pada database terisolasi. Database operasional tidak diubah.
+
+## Kedatangan terlambat dan tiket dilewati — 27 November 2026
+
+- **81 tests, 903 assertions** lulus pada SQLite `:memory:` dan MySQL `pbl_testing`. Cakupan F7 meliputi batas hadir tiap layanan, aksi pada deadline, hak staf, retry, perpanjangan satu kali, permintaan skip setelah deadline berubah, check-in terlambat, pembatalan dengan alasan, riwayat lama, status akhir pelanggan, serta urutan dan ETA.
+- Pemeriksaan MySQL `pbl_concurrency` lulus, termasuk dua aksi serentak skip/perpanjang dan skip/check-in. Masing-masing hanya mencatat satu keputusan yang berlaku pada tiket. Pemeriksaan JavaScript dan whitespace lulus.
+- Browser memakai server sementara dengan database SQLite dan pelanggan sintetis. Verifikasi mencakup dialog staf, pembaruan deadline pada halaman tiket yang sudah terbuka, peringatan lima menit, status Dilewati dan tautan nomor baru. Tampilan desktop serta tiket pelanggan pada lebar 390 piksel tidak meluap horizontal.
+- F7 memakai kolom dan riwayat yang sudah ada. Database operasional tidak diubah. Versi kode sebelum F7 belum mengenali status `skipped` yang baru, sehingga penurunan versi setelah ada tiket Dilewati perlu menjaga keterbacaan status tersebut.
+
+## Estimasi waktu tunggu dinamis — 25 November 2026
+
+- Perubahan kode meliputi migration `2026_11_25_000001_add_service_estimate_seeds`, helper nilai awal pada `QueueSetting`, perhitungan dinamis dan rentang pada `WaitEstimateService`, pengaturan staf pada `StaffQueueController` / `staff/dashboard.blade.php`, tampilan rentang + jumlah orang di depan pada `join.blade.php` / `ticket.blade.php` / `public/app.js`, serta pembaruan dan penambahan uji fitur (`WaitEstimateTest`).
+- **PHPUnit (`DB_CONNECTION=sqlite DB_DATABASE=:memory: php artisan test --compact`):** **75 tests, 811 assertions** lulus pada PHP 8.5.13 (CachyOS). Kasus baru di `WaitEstimateTest` menguji nilai awal per layanan, bobot jumlah orang Makan di Tempat dan per tiket Bawa Pulang, EWMA 0,3/0,7 atas selang antar-panggilan dengan pembagi `party_size` tiket sebelumnya, jendela 60 menit, batas 10 tiket selesai, pengecualian tiket batal/dilewati, validasi pengaturan staf, serta migration up/down terisolasi.
+- `node --check public/app.js` dan `git diff --check` lulus.
+- **Batas verifikasi:** pemeriksaan MySQL (`pbl_testing` dan `pbl_concurrency`), pemeriksaan browser desktop/mobile, serta aktivasi migration `2026_11_25_000001_add_service_estimate_seeds` pada database lokal operasional belum dijalankan.
+
 ## Pemberitahuan pembatalan dan panggilan otomatis — 18 November 2026
 
 - **69 tests, 744 assertions** lulus pada SQLite `:memory:` dan MySQL `pbl_testing`. Kasus baru mencakup pengaturan awal nonaktif, validasi dan autentikasi perubahan pengaturan, notifikasi lintas layanan/filter, pengecualian pembatalan Waiting/staf/transfer, urutan setelah beri giliran, batas hadir baru, serta antrean kosong dan retry. Run SQLite pertama terkena konflik penulisan cache Blade pada Windows saat suite berjalan bersamaan. Run dengan cache Blade tersendiri lulus.

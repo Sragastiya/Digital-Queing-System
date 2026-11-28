@@ -6,7 +6,9 @@ use App\Enums\CustomerCancellationReason;
 use App\Enums\QueueType;
 use App\Enums\TicketStatus;
 use App\Http\Requests\JoinQueueRequest;
+use App\Models\QueueSetting;
 use App\Models\QueueTicket;
+use App\Services\QueueAdmissionService;
 use App\Services\QueueService;
 use App\Services\WaitEstimateService;
 use Illuminate\Http\Request;
@@ -15,14 +17,23 @@ use Illuminate\Validation\Rule;
 
 class CustomerQueueController extends Controller
 {
-    public function index(WaitEstimateService $estimate)
+    public function index(WaitEstimateService $estimate, QueueAdmissionService $admissions)
     {
+        $settings = QueueSetting::findOrFail(1);
         $snapshots = [];
         foreach (QueueType::cases() as $queueType) {
-            $snapshots[$queueType->value] = $estimate->snapshot($queueType);
+            $snapshots[$queueType->value] = $estimate->snapshot($queueType, settings: $settings);
         }
 
-        return view('customer.join', ['snapshots' => $snapshots, 'queueTypes' => QueueType::cases(), 'operation' => (string) Str::uuid(), 'token' => bin2hex(random_bytes(32))]);
+        return view('customer.join', [
+            'snapshots' => $snapshots, 'queueTypes' => QueueType::cases(), 'operation' => (string) Str::uuid(), 'token' => bin2hex(random_bytes(32)),
+            'registrationStates' => $admissions->statuses(),
+        ]);
+    }
+
+    public function registrationStatus(QueueAdmissionService $admissions)
+    {
+        return response()->json(['services' => $admissions->statuses()])->header('Cache-Control', 'no-store');
     }
 
     public function store(JoinQueueRequest $request, QueueService $queue)
@@ -53,13 +64,19 @@ class CustomerQueueController extends Controller
             }
         }
 
-        return response()->view('customer.ticket', $this->optionData($ticket, $token) + ['snapshot' => $estimate->snapshot($ticket->queue_type, $ticket), 'replacement' => $replacement])
+        $settings = QueueSetting::findOrFail(1);
+        return response()->view('customer.ticket', $this->optionData($ticket, $token, $settings) + [
+            'snapshot' => $estimate->snapshot($ticket->queue_type, $ticket, $settings),
+            'replacement' => $replacement,
+            'deadlineExtended' => $ticket->status === TicketStatus::Called && $ticket->deadlineExtensions()->exists(),
+        ])
             ->header('Cache-Control', 'no-store, private')->header('Referrer-Policy', 'no-referrer');
     }
 
-    private function optionData(QueueTicket $ticket, string $token): array
+    private function optionData(QueueTicket $ticket, string $token, QueueSetting $settings): array
     {
         return ['ticket' => $ticket, 'token' => $token, 'customerReasons' => CustomerCancellationReason::cases(),
+            'operationMode' => $settings->operationMode(), 'pausedAt' => $settings->paused_at,
             'destination' => $ticket->queue_type === QueueType::DineIn ? QueueType::Takeaway : QueueType::DineIn,
             'operations' => ['cancel' => (string) Str::uuid(), 'switch' => (string) Str::uuid(), 'give' => (string) Str::uuid()]];
     }
@@ -71,7 +88,7 @@ class CustomerQueueController extends Controller
             return redirect()->route('ticket.show', ['token' => $token])->header('Cache-Control', 'no-store, private');
         }
 
-        return response()->view('customer.options', $this->optionData($ticket, $token))
+        return response()->view('customer.options', $this->optionData($ticket, $token, QueueSetting::findOrFail(1)))
             ->header('Cache-Control', 'no-store, private')->header('Referrer-Policy', 'no-referrer');
     }
 
@@ -79,7 +96,14 @@ class CustomerQueueController extends Controller
     {
         $ticket = $this->find($token);
 
-        return response()->json(['queue_type' => $ticket->queue_type->value, 'queue_label' => $ticket->queue_type->label(), 'status' => $ticket->status->value, 'label' => $ticket->status->label(), 'deadline' => $ticket->arrival_deadline?->toIso8601String(), 'snapshot' => $estimate->snapshot($ticket->queue_type, $ticket)])->header('Cache-Control', 'no-store, private');
+        $settings = QueueSetting::findOrFail(1);
+
+        return response()->json([
+            'queue_type' => $ticket->queue_type->value, 'queue_label' => $ticket->queue_type->label(),
+            'status' => $ticket->status->value, 'label' => $ticket->status->label(),
+            'deadline' => $ticket->arrival_deadline?->toIso8601String(), 'operation_mode' => $settings->operationMode()->value,
+            'paused_at' => $settings->paused_at?->toIso8601String(), 'snapshot' => $estimate->snapshot($ticket->queue_type, $ticket, $settings),
+        ])->header('Cache-Control', 'no-store, private');
     }
 
     public function cancel(Request $request, string $token, QueueService $queue)

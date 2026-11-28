@@ -91,7 +91,7 @@ class IndependentQueuesTest extends TestCase
     public function test_position_counts_eta_and_latest_calls_exclude_the_other_queue(): void
     {
         $this->freezeTime();
-        QueueSetting::findOrFail(1)->update(['estimate_interval_minutes' => 4]);
+        QueueSetting::findOrFail(1)->update(['dine_in_seed_minutes' => 2, 'takeaway_seed_minutes' => 4]);
         [$dineInFirst] = $this->issue(QueueType::DineIn);
         [$takeawayFirst] = $this->issue(QueueType::Takeaway);
         [$dineInSecond] = $this->issue(QueueType::DineIn);
@@ -105,6 +105,7 @@ class IndependentQueuesTest extends TestCase
         $takeaway = $estimate->snapshot(QueueType::Takeaway, $takeawaySecond);
         $this->assertSame(3, $dineIn['waiting_count']);
         $this->assertSame(2, $dineIn['ahead']);
+        $this->assertSame(4, $dineIn['people_ahead']);
         $this->assertSame(8, $dineIn['estimate_minutes']);
         $this->assertSame(2, $takeaway['waiting_count']);
         $this->assertSame(1, $takeaway['ahead']);
@@ -192,7 +193,7 @@ class IndependentQueuesTest extends TestCase
         $this->assertSame(QueueType::Takeaway, $arrived->queue_type);
         $this->assertSame(TicketStatus::Arrived, $arrived->status);
         $this->assertRejected(fn () => $queue->transition($arrived, 'cancel', (string) Str::uuid(), null, 'plans_changed'));
-        $this->assertRejected(fn () => $queue->transition($arrived, 'cancel', (string) Str::uuid(), $staff->id, 'skipped'));
+        $this->assertRejected(fn () => $queue->transition($arrived, 'skip', (string) Str::uuid(), $staff->id));
 
         $completed = $queue->transition($arrived, 'complete', (string) Str::uuid(), $staff->id);
         $this->assertSame(TicketStatus::Completed, $completed->status);
@@ -203,14 +204,14 @@ class IndependentQueuesTest extends TestCase
 
     public function test_takeaway_no_show_keeps_its_deadline_manual_and_accepts_overdue_arrival(): void
     {
-        $this->freezeTime();
+        $this->freezeSecond();
         [$ticket] = $this->issue(QueueType::Takeaway);
         $staff = User::factory()->create();
         $queue = app(QueueService::class);
         $called = $queue->callNext((string) Str::uuid(), $staff->id, QueueType::Takeaway);
-        $this->assertSame(15, (int) $called->called_at->diffInMinutes($called->arrival_deadline));
-        $this->assertRejected(fn () => $queue->transition($called, 'cancel', (string) Str::uuid(), $staff->id, 'no_show'));
-        $this->travel(15)->minutes();
+        $this->assertSame(10, (int) $called->called_at->diffInMinutes($called->arrival_deadline));
+        $this->assertRejected(fn () => $queue->transition($called, 'skip', (string) Str::uuid(), $staff->id));
+        $this->travel(11)->minutes();
         $this->assertSame(TicketStatus::Called, $ticket->fresh()->status);
         $arrived = $queue->transition($called, 'arrive', (string) Str::uuid(), $staff->id);
         $this->assertSame(TicketStatus::Arrived, $arrived->status);
@@ -218,10 +219,10 @@ class IndependentQueuesTest extends TestCase
         [$next] = $this->issue(QueueType::Takeaway);
         $calledNext = $queue->callNext((string) Str::uuid(), $staff->id, QueueType::Takeaway);
         $this->assertSame($next->id, $calledNext->id);
-        $this->travel(15)->minutes();
-        $cancelled = $queue->transition($calledNext, 'cancel', (string) Str::uuid(), $staff->id, 'no_show');
-        $this->assertSame(TicketStatus::Cancelled, $cancelled->status);
-        $this->assertSame('no_show', $cancelled->cancellation_reason);
+        $this->travel(10)->minutes();
+        $skipped = $queue->transition($calledNext, 'skip', (string) Str::uuid(), $staff->id);
+        $this->assertSame(TicketStatus::Skipped, $skipped->status);
+        $this->assertNull($skipped->cancellation_reason);
     }
 
     public function test_transition_replay_cannot_be_reused_for_a_ticket_in_another_queue(): void

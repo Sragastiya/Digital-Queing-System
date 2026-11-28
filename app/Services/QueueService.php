@@ -3,17 +3,26 @@
 namespace App\Services;
 
 use App\Enums\CustomerCancellationReason;
+use App\Enums\QueueOperationMode;
 use App\Enums\TicketStatus;
 use App\Enums\QueueType;
+use App\Enums\StaffCancellationReason;
 use App\Models\QueueEvent;
 use App\Models\QueueSetting;
 use App\Models\QueueTicket;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class QueueService
 {
+    private const ARRIVAL_EXTENSION_MINUTES = 15;
+
+    public function __construct(private readonly QueueAdmissionService $admissions)
+    {
+    }
+
     // Keep one short mutex for global numbering and operation replay across both queues.
     private function settings(): QueueSetting
     {
@@ -38,6 +47,7 @@ class QueueService
 
     private function createTicket(QueueSetting $settings, array $data, string $token, QueueType $queueType): QueueTicket
     {
+        $this->admissions->requireSpace($settings, $queueType);
         $ticket = QueueTicket::create(['number' => $settings->next_number, 'queue_order' => $settings->next_number,
             'queue_type' => $queueType, 'access_token_hash' => hash('sha256', $token),
             'customer_name' => $data['customer_name'], 'party_size' => $data['party_size'], 'phone' => $data['phone'] ?? null,
@@ -74,14 +84,16 @@ class QueueService
         }, 3);
     }
 
-    public function callNext(string $operation, int $staff, QueueType $queueType): ?QueueTicket
+    public function callNext(string $operation, int $staff, QueueType $queueType, ?int $expectedTicketId = null): ?QueueTicket
     {
-        return DB::transaction(function () use ($operation, $staff, $queueType) {
+        return DB::transaction(function () use ($operation, $staff, $queueType, $expectedTicketId) {
             $settings = $this->settings();
             if ($event = $this->replay($operation, 'call', 'staff', $staff, $queueType)) {
+                $this->requireExpectedCandidate($expectedTicketId, $event->queue_ticket_id);
                 return $event->ticket;
             }
-            $ticket = $this->markNextCalled($settings, $queueType);
+            $this->requireRunning($settings);
+            $ticket = $this->markNextCalled($settings, $queueType, $expectedTicketId);
             // Persist empty results too: retrying an empty call must not claim a later arrival.
             $this->event($ticket, 'call', $operation, 'staff', $staff, $queueType, $ticket ? TicketStatus::Waiting : null);
 
@@ -89,15 +101,118 @@ class QueueService
         }, 3);
     }
 
-    // The caller holds the settings lock for both manual and automatic calls.
-    private function markNextCalled(QueueSetting $settings, QueueType $queueType): ?QueueTicket
+    public function updateActiveTicketQuota(QueueType $queueType, ?int $quota, array $etaSetting = []): void
     {
-        $ticket = QueueTicket::where('queue_type', $queueType)->where('status', TicketStatus::Waiting)
-            ->orderBy('queue_order')->orderBy('number')->lockForUpdate()->first();
+        DB::transaction(function () use ($queueType, $quota, $etaSetting) {
+            $settings = $this->settings();
+            if (! $settings->activeTicketQuotaAvailable($queueType)) {
+                throw ValidationException::withMessages(['active_ticket_quota' => 'Pengaturan kuota belum tersedia pada instalasi ini.']);
+            }
+            $changes = [QueueSetting::activeTicketQuotaAttribute($queueType) => $quota];
+            if (array_key_exists('max_eta_minutes', $etaSetting)) {
+                if (! $settings->operationsAvailable()) {
+                    throw ValidationException::withMessages(['max_eta_minutes' => 'Batas perkiraan tunggu belum tersedia pada instalasi ini.']);
+                }
+                $changes[$queueType->value.'_max_eta_minutes'] = $etaSetting['max_eta_minutes'];
+            }
+            $settings->update($changes);
+        }, 3);
+    }
+
+    public function changeOperationMode(QueueOperationMode $mode, int $version, int $staff): void
+    {
+        DB::transaction(function () use ($mode, $version, $staff) {
+            $settings = $this->settings();
+            if (! $settings->operationsAvailable()) {
+                throw ValidationException::withMessages(['mode' => 'Pengaturan operasional belum tersedia pada instalasi ini.']);
+            }
+            if ($version !== $settings->operations_version) {
+                throw ValidationException::withMessages(['mode' => 'Status operasional sudah berubah. Periksa dasbor sebelum mengulangi tindakan.']);
+            }
+            $previous = $settings->operationMode();
+            if ($mode === $previous) {
+                return;
+            }
+            if ($previous === QueueOperationMode::Closed && $mode === QueueOperationMode::Paused) {
+                throw ValidationException::withMessages(['mode' => 'Buka kembali antrean sebelum menjeda layanan.']);
+            }
+
+            $now = now()->toImmutable()->startOfSecond();
+            if ($mode === QueueOperationMode::Closed) {
+                $this->cancelPendingForClosure($staff, $now);
+            } elseif ($mode === QueueOperationMode::Open && $settings->paused_at !== null) {
+                $this->resumeArrivalDeadlines($settings->paused_at, $now);
+            }
+            $settings->update([
+                'operation_mode' => $mode,
+                'operations_version' => $version + 1,
+                'paused_at' => $mode === QueueOperationMode::Paused ? $now : null,
+            ]);
+        }, 3);
+    }
+
+    public function updateOperatingHours(?string $opening, ?string $closing, ?int $cutoff): void
+    {
+        DB::transaction(function () use ($opening, $closing, $cutoff) {
+            $settings = $this->settings();
+            if (! $settings->operationsAvailable()) {
+                throw ValidationException::withMessages(['restaurant_closes_at' => 'Pengaturan operasional belum tersedia pada instalasi ini.']);
+            }
+            $settings->update([
+                'registration_opens_at' => $opening,
+                'restaurant_closes_at' => $closing,
+                'registration_cutoff_minutes' => $cutoff,
+            ]);
+        }, 3);
+    }
+
+    // Mode, ticket updates and their history use the same lock order as other writes.
+    private function cancelPendingForClosure(int $staff, CarbonImmutable $now): void
+    {
+        QueueTicket::whereIn('status', [TicketStatus::Waiting, TicketStatus::Called])
+            ->lockForUpdate()->chunkById(100, function ($tickets) use ($staff, $now) {
+                foreach ($tickets as $ticket) {
+                    $from = $ticket->status;
+                    $ticket->update(['status' => TicketStatus::Cancelled, 'cancelled_at' => $now, 'cancellation_reason' => 'restaurant_closed']);
+                    $this->event($ticket, 'close_cancel', (string) Str::uuid(), 'staff', $staff, $ticket->queue_type, $from, 'restaurant_closed');
+                }
+            });
+    }
+
+    private function resumeArrivalDeadlines(CarbonImmutable $pausedAt, CarbonImmutable $now): void
+    {
+        $seconds = max(0, $now->timestamp - $pausedAt->timestamp);
+        QueueTicket::where('status', TicketStatus::Called)->where('arrival_deadline', '>', $pausedAt)
+            ->lockForUpdate()->chunkById(100, function ($tickets) use ($seconds) {
+                foreach ($tickets as $ticket) {
+                    $ticket->update(['arrival_deadline' => $ticket->arrival_deadline->addSeconds($seconds)]);
+                }
+            });
+    }
+
+    private function requireRunning(QueueSetting $settings): void
+    {
+        if ($settings->operationMode() !== QueueOperationMode::Open) {
+            throw ValidationException::withMessages(['action' => 'Antrean '.$settings->operationMode()->label().'. Lanjutkan layanan sebelum melakukan tindakan ini.']);
+        }
+    }
+
+    private function requireExpectedCandidate(?int $expected, ?int $actual): void
+    {
+        if ($expected !== null && $expected !== $actual) {
+            throw ValidationException::withMessages(['action' => 'Antrean berikutnya sudah berubah. Periksa nomor dan jumlah orang sebelum memanggil lagi.']);
+        }
+    }
+
+    // The caller holds the settings lock for both manual and automatic calls.
+    private function markNextCalled(QueueSetting $settings, QueueType $queueType, ?int $expectedTicketId = null): ?QueueTicket
+    {
+        $ticket = QueueTicket::waitingInCallOrder($queueType)->lockForUpdate()->first();
+        $this->requireExpectedCandidate($expectedTicketId, $ticket?->id);
         if ($ticket) {
             $calledAt = now()->toImmutable();
             $ticket->update(['status' => TicketStatus::Called, 'called_at' => $calledAt,
-                'arrival_deadline' => $calledAt->addMinutes($settings->arrival_grace_minutes)]);
+                'arrival_deadline' => $calledAt->addMinutes($settings->arrivalGraceMinutesFor($queueType))]);
         }
 
         return $ticket;
@@ -122,33 +237,46 @@ class QueueService
 
                 return $event->ticket;
             }
+            if (in_array($action, ['arrive', 'extend', 'skip'], true)) {
+                $this->requireRunning($settings);
+            }
             $from = $ticket->status;
             $allowed = match ($action) {
                 'arrive' => $staff && $from === TicketStatus::Called,
                 'complete' => $staff && $from === TicketStatus::Arrived,
+                'skip', 'extend' => $staff && $from === TicketStatus::Called,
                 'cancel' => $staff ? in_array($from, [TicketStatus::Waiting, TicketStatus::Called, TicketStatus::Arrived], true) : in_array($from, [TicketStatus::Waiting, TicketStatus::Called], true),
                 default => false,
             };
             if (! $allowed) {
                 throw ValidationException::withMessages(['action' => 'Status antrean sudah berubah atau tindakan tidak diizinkan. Periksa status terbaru.']);
             }
-            if ($action === 'cancel' && $reason === 'no_show' && ($from !== TicketStatus::Called || ! $ticket->arrival_deadline || now()->lt($ticket->arrival_deadline))) {
-                throw ValidationException::withMessages(['action' => 'Pembatalan tidak hadir hanya tersedia setelah batas kedatangan.']);
+            $now = now()->toImmutable();
+            if (in_array($action, ['skip', 'extend'], true) && ! $ticket->arrivalWindowExpired($now)) {
+                throw ValidationException::withMessages(['action' => 'Lewati atau perpanjang hanya tersedia setelah batas hadir habis.']);
             }
-            if ($action === 'cancel' && $reason === 'skipped' && $from === TicketStatus::Arrived) {
-                throw ValidationException::withMessages(['action' => 'Pelanggan yang sudah hadir tidak dapat dilewati.']);
+            if ($action === 'extend' && $ticket->deadlineExtensions()->exists()) {
+                throw ValidationException::withMessages(['action' => 'Batas hadir sudah pernah diperpanjang.']);
+            }
+            // Legacy no-show cancellations can replay above. New no-shows use the skip action.
+            if ($action === 'cancel' && $staff && ! StaffCancellationReason::tryFrom($reason ?? '')) {
+                throw ValidationException::withMessages(['reason' => 'Pilih alasan pembatalan yang berlaku. Gunakan Lewati untuk pelanggan yang tidak hadir.']);
             }
             $changes = match ($action) {
-                'arrive' => ['status' => TicketStatus::Arrived, 'arrived_at' => now()],
-                'complete' => ['status' => TicketStatus::Completed, 'completed_at' => now()],
-                'cancel' => ['status' => TicketStatus::Cancelled, 'cancelled_at' => now(), 'cancellation_reason' => $reason],
+                'arrive' => ['status' => TicketStatus::Arrived, 'arrived_at' => $now],
+                'complete' => ['status' => TicketStatus::Completed, 'completed_at' => $now],
+                'skip' => ['status' => TicketStatus::Skipped],
+                'extend' => ['arrival_deadline' => $now->addMinutes(self::ARRIVAL_EXTENSION_MINUTES)],
+                'cancel' => ['status' => TicketStatus::Cancelled, 'cancelled_at' => $now, 'cancellation_reason' => $reason],
             };
             $ticket->update($changes);
             $next = null;
-            if ($action === 'cancel' && $actor === 'customer' && $from === TicketStatus::Called && $settings->autoCallEnabled($queueType)) {
+            if ($action === 'cancel' && $actor === 'customer' && $from === TicketStatus::Called
+                && $settings->operationMode() === QueueOperationMode::Open && $settings->autoCallEnabled($queueType)) {
                 $next = $this->markNextCalled($settings, $queueType);
             }
-            $this->event($ticket, $action, $operation, $actor, $staff, $queueType, $from, $changes['cancellation_reason'] ?? null, $next?->id);
+            $eventReason = $action === 'skip' ? 'no_show' : ($changes['cancellation_reason'] ?? null);
+            $this->event($ticket, $action, $operation, $actor, $staff, $queueType, $from, $eventReason, $next?->id);
             if ($next) {
                 $this->event($next, 'auto_call', (string) Str::uuid(), 'system', null, $queueType, TicketStatus::Waiting);
             }
@@ -160,11 +288,12 @@ class QueueService
     public function giveTurn(QueueTicket $ticket, string $operation): QueueTicket
     {
         return DB::transaction(function () use ($ticket, $operation) {
-            $this->settings();
+            $settings = $this->settings();
             $ticket = QueueTicket::whereKey($ticket->id)->lockForUpdate()->firstOrFail();
             if ($event = $this->replay($operation, 'give_turn', 'customer', null, $ticket->queue_type, $ticket->id)) {
                 return $event->ticket;
             }
+            $this->requireRunning($settings);
             $this->requireWaiting($ticket);
             $followers = QueueTicket::where('queue_type', $ticket->queue_type)->where('status', TicketStatus::Waiting)
                 ->where('queue_order', '>', $ticket->queue_order)->orderBy('queue_order')->orderBy('number')->limit(3)->lockForUpdate()->get();

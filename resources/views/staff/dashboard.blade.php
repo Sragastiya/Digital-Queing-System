@@ -2,18 +2,14 @@
 @section('title', 'Kelola antrean')
 @section('content')
     <div class="page-heading">
-        <div>
-            <h1>Kelola antrean</h1>
-            <p class="muted">Pilih jenis layanan. Setiap antrean dipanggil secara terpisah.</p>
-        </div>
+        <h1>Kelola antrean</h1>
         <div class="date-chip"><img src="{{ asset('design/calendar.svg') }}" alt="">{{ now()->timezone('Asia/Makassar')->locale('id')->translatedFormat('l, j F Y') }}</div>
     </div>
     <div class="refresh-row">
         <p class="refresh-state" id="refresh-state" role="status" aria-live="polite">● Diperbarui otomatis</p>
         <button type="button" class="refresh-button" data-refresh>Perbarui</button>
     </div>
-    <section class="staff-cancellations" aria-labelledby="staff-cancellations-title">
-        <h2 id="staff-cancellations-title">Pembatalan setelah dipanggil</h2>
+    <section class="staff-cancellations" aria-label="Pembatalan setelah dipanggil">
         <div data-staff-cancellations data-latest-id="{{ $calledCancellations->first()?->id }}" aria-live="polite">
             @include('staff.partials.cancellation-notices')
         </div>
@@ -22,18 +18,63 @@
         @include('staff.partials.board')
     </div>
 
-    <details class="settings-panel" @if($errors->has('estimate_interval_minutes')) open @endif>
-        <summary>Pengaturan perkiraan tunggu</summary>
-        <p class="muted" id="estimate-help">Interval ini berlaku untuk kedua antrean. Perkiraan masing-masing layanan dihitung dari antrean menunggu di depannya × interval panggilan. Kosongkan agar perkiraan tidak ditampilkan. Nilai perlu dikalibrasi dengan kondisi restoran.</p>
-        <form method="post" action="{{ route('staff.settings') }}">
-            @csrf
-            <input type="hidden" name="queue_type" value="{{ $queueType->value }}">
-            <label for="estimate_interval_minutes">Interval panggilan (menit, opsional)</label>
-            <input id="estimate_interval_minutes" name="estimate_interval_minutes" type="number" min="1" max="1440" value="{{ old('estimate_interval_minutes', $settings->estimate_interval_minutes) }}" aria-describedby="estimate-help{{ $errors->has('estimate_interval_minutes') ? ' estimate-error' : '' }}" @error('estimate_interval_minutes') aria-invalid="true" @enderror>
-            @error('estimate_interval_minutes')<p class="field-error" id="estimate-error">{{ $message }}</p>@enderror
-            <button class="button" data-loading-label="Menyimpan…">Simpan perkiraan</button>
-        </form>
-    </details>
+    @if($settings->operationsAvailable())
+        <details class="settings-panel" @if($errors->hasAny(['registration_opens_at', 'restaurant_closes_at', 'registration_cutoff_minutes'])) open @endif>
+            <summary>Jam pendaftaran restoran</summary>
+            <p class="muted" id="registration-hours-help">Gunakan waktu WITA. Pendaftaran kedua layanan berhenti 30–60 menit sebelum restoran tutup. Tiket yang sudah ada tetap dilayani. Kosongkan semua isian untuk menonaktifkan jadwal harian.</p>
+            <form method="post" action="{{ route('staff.operations.hours') }}">
+                @csrf
+                <input type="hidden" name="queue_type" value="{{ $queueType->value }}">
+                <label for="registration_opens_at">Jam buka pendaftaran</label>
+                <input type="time" id="registration_opens_at" name="registration_opens_at" value="{{ old('registration_opens_at', substr((string) $settings->registration_opens_at, 0, 5)) }}" aria-describedby="registration-hours-help{{ $errors->has('registration_opens_at') ? ' registration-opens-error' : '' }}" @error('registration_opens_at') aria-invalid="true" @enderror>
+                @error('registration_opens_at')<p class="field-error" id="registration-opens-error">{{ $message }}</p>@enderror
+                <label for="restaurant_closes_at">Jam tutup restoran</label>
+                <input type="time" id="restaurant_closes_at" name="restaurant_closes_at" value="{{ old('restaurant_closes_at', substr((string) $settings->restaurant_closes_at, 0, 5)) }}" aria-describedby="registration-hours-help{{ $errors->has('restaurant_closes_at') ? ' restaurant-closes-error' : '' }}" @error('restaurant_closes_at') aria-invalid="true" @enderror>
+                @error('restaurant_closes_at')<p class="field-error" id="restaurant-closes-error">{{ $message }}</p>@enderror
+                <label for="registration_cutoff_minutes">Hentikan pendaftaran berapa menit sebelum tutup?</label>
+                <input type="number" id="registration_cutoff_minutes" name="registration_cutoff_minutes" min="30" max="60" value="{{ old('registration_cutoff_minutes', $settings->registration_cutoff_minutes) }}" aria-describedby="registration-hours-help{{ $errors->has('registration_cutoff_minutes') ? ' registration-cutoff-error' : '' }}" @error('registration_cutoff_minutes') aria-invalid="true" @enderror>
+                @error('registration_cutoff_minutes')<p class="field-error" id="registration-cutoff-error">{{ $message }}</p>@enderror
+                <button class="button" data-loading-label="Menyimpan…">Simpan jam pendaftaran</button>
+            </form>
+        </details>
+    @endif
+    @if($settings->activeTicketQuotaAvailable($queueType))
+        <details class="settings-panel" @if($errors->hasAny(['active_ticket_quota', 'max_eta_minutes'])) open @endif>
+            <summary>Kuota pendaftaran · {{ $queueType->label() }}</summary>
+            <p class="muted" id="quota-help">Kuota menghitung tiket Menunggu, Dipanggil, dan Hadir. Antrean menerima pendaftaran kembali saat jumlah tiket aktif turun di bawah kuota. Kosongkan untuk melepas batas.</p>
+            <form method="post" action="{{ route('staff.settings.quota') }}">
+                @csrf
+                <input type="hidden" name="queue_type" value="{{ $queueType->value }}">
+                <label for="active_ticket_quota">Maksimum tiket aktif (opsional)</label>
+                <input id="active_ticket_quota" name="active_ticket_quota" type="number" min="1" max="2147483647" value="{{ old('active_ticket_quota', $settings->activeTicketQuota($queueType)) }}" aria-describedby="quota-help{{ $errors->has('active_ticket_quota') ? ' quota-error' : '' }}" @error('active_ticket_quota') aria-invalid="true" @enderror>
+                @error('active_ticket_quota')<p class="field-error" id="quota-error">{{ $message }}</p>@enderror
+                @if($settings->operationsAvailable())
+                    <label for="max_eta_minutes">Maksimum perkiraan tunggu (menit, opsional)</label>
+                    <p class="muted" id="eta-limit-help">Pendaftaran berhenti saat perkiraan tunggu pelanggan berikutnya melebihi batas ini. Saat perkiraan belum tersedia, kuota tiket aktif tetap berlaku.</p>
+                    <input id="max_eta_minutes" name="max_eta_minutes" type="number" min="1" max="1440" value="{{ old('max_eta_minutes', $settings->etaLimitMinutesFor($queueType)) }}" aria-describedby="eta-limit-help{{ $errors->has('max_eta_minutes') ? ' eta-limit-error' : '' }}" @error('max_eta_minutes') aria-invalid="true" @enderror>
+                    @error('max_eta_minutes')<p class="field-error" id="eta-limit-error">{{ $message }}</p>@enderror
+                @endif
+                <button class="button" data-loading-label="Menyimpan…">Simpan kuota</button>
+            </form>
+        </details>
+    @endif
+    @if($settings->seedAvailable(\App\Enums\QueueType::DineIn) && $settings->seedAvailable(\App\Enums\QueueType::Takeaway))
+        <details class="settings-panel" @if($errors->has('dine_in_seed_minutes') || $errors->has('takeaway_seed_minutes')) open @endif>
+            <summary>Pengaturan perkiraan tunggu</summary>
+            <p class="muted" id="estimate-help">Nilai awal dipakai saat kurang dari 3 tiket selesai dalam 60 menit terakhir. Setelah cukup, perkiraan menyesuaikan otomatis (Makan di Tempat menurut jumlah orang di depan; Bawa Pulang menurut jumlah antrean di depan). Kosongkan nilai awal agar perkiraan belum ditampilkan sebelum data cukup.</p>
+            <form method="post" action="{{ route('staff.settings') }}">
+                @csrf
+                <input type="hidden" name="queue_type" value="{{ $queueType->value }}">
+                <label for="dine_in_seed_minutes">Nilai awal Makan di Tempat (menit/orang, opsional)</label>
+                <input id="dine_in_seed_minutes" name="dine_in_seed_minutes" type="number" step="0.5" min="0.5" max="1440" value="{{ old('dine_in_seed_minutes', $settings->dine_in_seed_minutes) }}" aria-describedby="estimate-help{{ $errors->has('dine_in_seed_minutes') ? ' dine-in-seed-error' : '' }}" @error('dine_in_seed_minutes') aria-invalid="true" @enderror>
+                @error('dine_in_seed_minutes')<p class="field-error" id="dine-in-seed-error">{{ $message }}</p>@enderror
+                <label for="takeaway_seed_minutes">Nilai awal Bawa Pulang (menit/tiket, opsional)</label>
+                <input id="takeaway_seed_minutes" name="takeaway_seed_minutes" type="number" step="0.5" min="0.5" max="1440" value="{{ old('takeaway_seed_minutes', $settings->takeaway_seed_minutes) }}" aria-describedby="estimate-help{{ $errors->has('takeaway_seed_minutes') ? ' takeaway-seed-error' : '' }}" @error('takeaway_seed_minutes') aria-invalid="true" @enderror>
+                @error('takeaway_seed_minutes')<p class="field-error" id="takeaway-seed-error">{{ $message }}</p>@enderror
+                <button class="button" data-loading-label="Menyimpan…">Simpan perkiraan</button>
+            </form>
+        </details>
+    @endif
     @if($settings->autoCallAvailable($queueType))
         <details class="settings-panel" @if($errors->has('enabled')) open @endif>
             <summary>Panggilan otomatis · {{ $queueType->label() }}</summary>

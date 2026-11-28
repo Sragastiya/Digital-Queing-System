@@ -2,6 +2,7 @@
 
 // Uses only the dedicated disposable pbl_concurrency database.
 use App\Models\QueueTicket;
+use App\Enums\QueueOperationMode;
 use App\Enums\QueueType;
 use App\Models\QueueEvent;
 use App\Models\QueueSetting;
@@ -26,7 +27,9 @@ if (($argv[1] ?? '') === 'worker') {
     $queue = app(QueueService::class);
     try {
         if ($argv[2] === 'join') {
-            $ticket = $queue->issue(['queue_type' => $argv[4], 'customer_name' => 'Concurrent demo', 'party_size' => 2], bin2hex(random_bytes(32)), $argv[3]);
+            $secret = trim(stream_get_contents(STDIN));
+            $ticket = $queue->issue(['queue_type' => $argv[4], 'customer_name' => 'Concurrent demo', 'party_size' => 2],
+                $secret === '' ? bin2hex(random_bytes(32)) : $secret, $argv[3]);
         } elseif ($argv[2] === 'call') {
             $ticket = $queue->callNext($argv[3], (int) $argv[4], QueueType::from($argv[5]));
         } elseif ($argv[2] === 'give') {
@@ -36,6 +39,12 @@ if (($argv[1] ?? '') === 'worker') {
             $ticket = $result['ticket'];
         } elseif ($argv[2] === 'cancel') {
             $ticket = $queue->transition(QueueTicket::findOrFail((int) $argv[4]), 'cancel', $argv[3], null, 'other');
+        } elseif ($argv[2] === 'mode') {
+            $queue->changeOperationMode(QueueOperationMode::from($argv[3]), (int) $argv[4], (int) $argv[5]);
+            echo 'changed';
+            exit;
+        } elseif (in_array($argv[2], ['skip', 'extend', 'arrive'], true)) {
+            $ticket = $queue->transition(QueueTicket::findOrFail((int) $argv[4]), $argv[2], $argv[3], (int) $argv[5]);
         } else {
             throw new RuntimeException('Unknown concurrency action');
         }
@@ -51,7 +60,11 @@ function batch(array $jobs): array
 {
     $processes = [];
     foreach ($jobs as $job) {
-        $secret = $job[0] === 'switch' ? array_pop($job) : null;
+        $secret = match ($job[0]) {
+            'switch' => array_pop($job),
+            'join' => count($job) === 4 ? array_pop($job) : null,
+            default => null,
+        };
         $p = new Process([PHP_BINARY, __FILE__, 'worker', ...$job], dirname(__DIR__, 2));
         if ($secret !== null) {
             $p->setInput($secret);
@@ -221,3 +234,77 @@ if ($results[0] !== (string) $cancelled->number || $results[0] !== $results[1]
     throw new RuntimeException('Concurrent cancellation retry/manual call did not produce exactly one automatic call in the proper service.');
 }
 echo "PASS MySQL: concurrent called-ticket cancellation retries and a separate staff call claim distinct tickets without touching the other service.\n";
+
+while ($queue->callNext((string) Str::uuid(), $staff->id, QueueType::DineIn)) {
+    // Clear earlier waiting tickets from the disposable queue.
+}
+foreach (['extend', 'arrive'] as $competingAction) {
+    [$ticket] = $issue(QueueType::DineIn);
+    $queue->callNext((string) Str::uuid(), $staff->id, QueueType::DineIn);
+    $ticket->update(['arrival_deadline' => now()->subMinute()]);
+    $ids = [(string) Str::uuid(), (string) Str::uuid()];
+    $results = batch([
+        ['skip', $ids[0], (string) $ticket->id, (string) $staff->id],
+        [$competingAction, $ids[1], (string) $ticket->id, (string) $staff->id],
+    ]);
+    $ticket->refresh();
+    $expectedStatus = $results[0] !== 'rejected' ? 'skipped' : ($competingAction === 'extend' ? 'called' : 'arrived');
+    if (count(array_filter($results, fn ($result) => $result === 'rejected')) !== 1
+        || QueueEvent::whereIn('operation_id', $ids)->count() !== 1
+        || $ticket->status->value !== $expectedStatus
+        || ($expectedStatus === 'called' && !$ticket->arrival_deadline->isFuture())) {
+        throw new RuntimeException('Overdue skip and '.$competingAction.' did not resolve as one valid staff action.');
+    }
+}
+echo "PASS MySQL: overdue skip races against extension and late check-in resolve to one valid outcome.\n";
+
+$used = QueueTicket::where('queue_type', QueueType::Takeaway)
+    ->whereIn('status', ['waiting', 'called', 'arrived'])->count();
+$queue->updateActiveTicketQuota(QueueType::Takeaway, $used + 1);
+$beforeCount = QueueTicket::count();
+$attempts = batch([
+    ['join', (string) Str::uuid(), 'takeaway'],
+    ['join', (string) Str::uuid(), 'takeaway'],
+]);
+if (count(array_filter($attempts, fn ($result) => $result === 'rejected')) !== 1
+    || QueueTicket::count() !== $beforeCount + 1
+    || QueueTicket::where('queue_type', QueueType::Takeaway)->whereIn('status', ['waiting', 'called', 'arrived'])->count() !== $used + 1) {
+    throw new RuntimeException('Concurrent registrations exceeded the active-ticket quota.');
+}
+echo "PASS MySQL: concurrent registrations cannot both claim the last quota slot.\n";
+
+$issue(QueueType::DineIn);
+$inService = $queue->callNext((string) Str::uuid(), $staff->id, QueueType::DineIn);
+$inService = $queue->transition($inService, 'arrive', (string) Str::uuid(), $staff->id);
+$inServiceBefore = $inService->getRawOriginal();
+$beforeCount = QueueTicket::count();
+$version = QueueSetting::findOrFail(1)->operations_version;
+$joinOperation = (string) Str::uuid();
+$closeJob = ['mode', 'closed', (string) $version, (string) $staff->id];
+$joinJob = ['join', $joinOperation, 'dine_in', bin2hex(random_bytes(32))];
+
+[$closeResult, $joinResult] = batch([$closeJob, $joinJob]);
+$created = $joinResult !== 'rejected';
+$issueEvent = QueueEvent::where('operation_id', $joinOperation)->first();
+if ($closeResult !== 'changed'
+    || QueueSetting::findOrFail(1)->operationMode() !== QueueOperationMode::Closed
+    || QueueTicket::whereIn('status', ['waiting', 'called'])->exists()
+    || $inService->fresh()->getRawOriginal() !== $inServiceBefore
+    || QueueTicket::count() !== $beforeCount + (int) $created
+    || ($issueEvent !== null) !== $created) {
+    throw new RuntimeException('Closing against registration did not preserve a valid serialized outcome.');
+}
+if ($created) {
+    $racingTicket = $issueEvent->ticket;
+    if ($joinResult !== (string) $racingTicket->number
+        || $racingTicket->status->value !== 'cancelled'
+        || $racingTicket->events()->where('action', 'close_cancel')->where('reason', 'restaurant_closed')->count() !== 1) {
+        throw new RuntimeException('Registration that won the race lost its cancellation history.');
+    }
+}
+$beforeRetries = QueueEvent::count();
+if (batch([$closeJob, $joinJob]) !== ['rejected', $joinResult]
+    || QueueEvent::count() !== $beforeRetries || QueueTicket::whereIn('status', ['waiting', 'called'])->exists()) {
+    throw new RuntimeException('Closure or registration replay changed the closed queue.');
+}
+echo "PASS MySQL: close and registration serialize, preserve Arrived, and replay without restoring tickets.\n";

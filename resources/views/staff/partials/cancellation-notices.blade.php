@@ -1,6 +1,5 @@
-@if($calledCancellations->isEmpty())
-    <p class="muted">Belum ada pembatalan setelah pelanggan dipanggil.</p>
-@else
+@if($calledCancellations->isNotEmpty())
+    <h2>Pembatalan setelah dipanggil</h2>
     <ul class="cancellation-notices">
         @foreach($calledCancellations as $event)
             <li>

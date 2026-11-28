@@ -752,6 +752,8 @@ form[aria-busy="true"] button[data-loading-label]:disabled::before { content: ""
 .ticket-number { overflow-wrap: anywhere; }
 .ticket-card.completed, .ticket-card.arrived { background: var(--dark); }
 .ticket-card.cancelled .ticket-badge { color: #465561; }
+.ticket-card.skipped { background: #526171; }
+.ticket-card.skipped .ticket-badge { background: #fff4df; color: #80501b; }
 .ticket-progress { list-style: none; display: flex; padding: 0; margin: 22px 0; font-size: 10px; color: var(--muted); }
 .ticket-progress li { position: relative; flex: 1; text-align: center; }
 .ticket-progress li:not(:last-child)::after { position: absolute; content: ""; top: 13px; left: 50%; width: 100%; height: 1px; background: var(--line); }
@@ -768,6 +770,7 @@ form[aria-busy="true"] button[data-loading-label]:disabled::before { content: ""
 .deadline-panel > span { display: block; font-size: 12px; color: var(--muted); }
 .deadline-panel > strong { font-size: 25px; }
 .deadline-panel p { margin-bottom: 0; font-size: 12px; }
+.deadline-panel [data-deadline-notice] { font-weight: 650; }
 .terminal-card .button { margin-top: 10px; }
 .cancelled-guidance { background: #eef1f4; }
 .ticket-issued { color: var(--muted); font-size: 11px; margin-top: 18px; }
@@ -819,6 +822,8 @@ dialog .confirmation-reason { margin-top: -8px; margin-bottom: 20px; padding: 10
 .ticket-actions:empty { display: none; }
 .ticket-actions .text-button { min-height: 36px; }
 .ticket-actions select { min-height: 36px; max-width: 190px; }
+.status-badge.skipped { background: #fff4df; color: #80501b; }
+.ticket-status-note { display: block; margin-top: 3px; }
 .ticket-details { margin-top: 6px; }
 .ticket-details summary { width: fit-content; min-height: 36px; padding: 7px 0; cursor: pointer; color: var(--dark); font-size: 12px; font-weight: 650; }
 .ticket-details dl { margin: 6px 0 0; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); font-size: 11px; }
@@ -832,7 +837,34 @@ dialog .confirmation-reason { margin-top: -8px; margin-bottom: 20px; padding: 10
 .page-number { padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: white; white-space: nowrap; }
 .settings-panel .field-error { margin: -4px 0 12px; }
 .settings-panel select { margin: 0 0 14px; }
-.staff-cancellations { margin: 0 0 20px; }
+.registration-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.registration-heading .lead { margin: 6px 0 0; }
+.restaurant-illustration { flex: 0 0 auto; width: 60px; height: 60px; object-fit: contain; }
+[data-queue-registration] .service-selector { margin: 16px 0; }
+.service-option:has(.registration-state) .service-card { height: 100%; align-items: flex-start; justify-content: space-between; }
+.service-card .registration-state { padding: 3px 8px; border-radius: 20px; background: #e4f4eb; color: #1b6041; font-weight: 700; }
+.service-card .registration-state:is([data-status="full"], [data-status="eta_limit"]) { background: #fdebed; color: #8f3038; }
+.service-card .registration-state[data-status="paused"] { background: #fff4df; color: #80501b; }
+.service-card .registration-state:is([data-status="closed"], [data-status="closing_soon"], [data-status="outside_hours"]) { background: #eef1f4; color: #465561; }
+.registration-availability { margin-top: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: white; }
+.registration-feedback { margin: 0; color: var(--ink); font-size: 13px; }
+.registration-availability .registration-alternative { margin-top: 8px; width: 100%; min-height: 44px; }
+.operations-panel {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px 24px;
+    padding: 16px;
+    margin: 0 0 20px;
+    background: white;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+}
+.operations-panel h2, .operations-panel p { margin: 0; }
+.operations-panel h2 { margin-bottom: 4px; }
+.operations-panel .button-row { flex-wrap: wrap; }
+.staff-cancellations:has(.cancellation-notices) { margin: 0 0 20px; }
 .staff-cancellations h2 { margin: 0 0 8px; }
 .cancellation-notices { list-style: none; margin: 0; padding: 0; }
 .cancellation-notices li {
@@ -902,12 +934,12 @@ dialog .confirmation-reason { margin-top: -8px; margin-bottom: 20px; padding: 10
 #ticket-options-dialog { width: min(438px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow-y: auto; }
 .customer-options h2 { margin-top: 8px; }
 .option-identity { margin: 8px 0 20px; color: var(--muted); }
-.option-hint { margin: 8px 0 18px; color: var(--muted); font-size: 12px; }
-.queue-option { border: 1px solid var(--line); border-radius: 10px; margin: 12px 0 0; padding: 16px; background: white; }
-.queue-option summary { cursor: pointer; font-weight: 700; font-size: 14px; }
-.queue-option summary span { display: block; margin: 5px 0 0; color: var(--muted); font-size: 12px; font-weight: 400; line-height: 1.5; }
+.queue-option { border: 1px solid var(--line); border-radius: 10px; margin: 10px 0 0; background: white; }
+.queue-option summary { min-height: 44px; padding: 12px 14px; cursor: pointer; color: var(--dark); font-weight: 700; font-size: 14px; }
+.queue-option summary span { display: block; margin: 3px 0 0; color: var(--muted); font-size: 13px; font-weight: 400; line-height: 1.45; }
 .queue-option p { color: var(--muted); font-size: 13px; line-height: 1.6; }
-.queue-option form { margin-top: 12px; }
+.queue-option > p { margin: 0 14px 8px; }
+.queue-option form { margin: 0 14px 14px; }
 .queue-option select { margin-bottom: 14px; }
 .cancellation-option summary { color: var(--red); }
 [hidden] { display: none !important; }
@@ -927,11 +959,192 @@ dialog .confirmation-reason { margin-top: -8px; margin-bottom: 20px; padding: 10
 .queue-tab { display: flex; align-items: center; justify-content: center; min-height: 48px; padding: 12px 18px; border: 1px solid var(--line); border-radius: 8px; background: white; color: var(--ink); font-weight: 700; font-size: 13px; }
 .queue-tab:hover { border-color: var(--teal); text-decoration: none; }
 .queue-tab.is-active { background: var(--teal); border-color: var(--teal); color: white; }
+.position-card { margin-bottom: 12px; background: var(--pale); border-color: #c9dfde; }
+.position-card > div { min-width: 0; }
+.position-card strong { overflow-wrap: anywhere; }
+.called-guidance { background: #fff4df; }
+.called-guidance .deadline-panel { margin: 10px 0 8px; }
+.called-guidance .deadline-panel strong { color: #80501b; font-variant-numeric: tabular-nums; }
+.deadline-panel [data-deadline-notice]:empty, .deadline-panel [data-deadline]:empty { display: none; }
+[data-ticket-poll] .ticket-card { padding: 18px; }
+[data-ticket-poll] .ticket-badge { margin-bottom: 8px; }
+[data-ticket-poll] .ticket-number { font-size: clamp(36px, 12vw, 52px); }
+[data-ticket-poll] .ticket-person { margin: 4px 0 0; }
+[data-ticket-poll] .ticket-bottom { margin-top: 12px; }
+[data-ticket-poll] .cancel-ticket { margin-top: 12px; }
 @media(max-width: 600px) {
+    .registration-heading h1 { font-size: clamp(22px, 6.4vw, 28px); }
     .queue-switcher { gap: 10px; }
     .queue-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
     .queue-tab { padding: 10px; font-size: 12px; text-align: center; }
     .service-options { gap: 10px; }
     .service-card { padding: 10px; }
     .service-card strong { font-size: 13px; }
+}
+@media (max-width: 360px) {
+    .restaurant-illustration { width: 44px; height: 44px; }
+}
+
+/* Queue controls and arrival actions. */
+#staff-board .queue-switcher {
+    gap: 8px 20px;
+    margin-bottom: 12px;
+}
+
+.queue-admission {
+    font-size: 12px;
+}
+.queue-admission .registration-state { color: var(--dark); }
+.queue-admission .registration-state.is-full { color: var(--red); }
+
+.next-call-card {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px 24px;
+    padding: 16px 20px;
+    margin-bottom: 22px;
+    border: 1px solid #b4d8d4;
+    border-radius: 14px;
+    background: var(--pale);
+}
+
+.next-call-card > div {
+    flex: 1 1 240px;
+    min-width: 0;
+}
+
+.next-call-card .button,
+.pending-actions .ticket-actions .button {
+    min-height: 44px;
+}
+
+.next-call-card a {
+    text-decoration: underline;
+}
+
+.next-waiting {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 12px;
+    margin: 4px 0;
+    font-weight: 650;
+}
+
+.next-waiting strong {
+    color: var(--dark);
+    font-size: 32px;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+}
+
+.staff-cancellations [data-staff-cancellations] {
+    max-height: 136px;
+    overflow-y: auto;
+}
+
+.pending-section {
+    margin-bottom: 20px;
+}
+
+.pending-section > .section-heading {
+    margin-bottom: 10px;
+}
+
+.pending-section h3 {
+    margin: 12px 0 8px;
+    font-size: 14px;
+}
+
+.pending-ticket {
+    display: grid;
+    grid-template-columns: minmax(5.25rem, .6fr) minmax(0, 1fr) minmax(17rem, 1.7fr);
+    gap: 12px 18px;
+    border: 1px solid var(--line);
+}
+
+.pending-ticket.overdue {
+    border-color: #e7c184;
+    border-left: 4px solid #b77722;
+}
+
+.pending-ticket .deadline-expired {
+    background: #fbe5bf;
+    color: #744518;
+}
+
+.pending-ticket .pending-number {
+    display: block;
+    font-size: 26px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.pending-actions {
+    min-width: 0;
+}
+
+.pending-actions .ticket-actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.pending-actions .ticket-actions .button {
+    padding: 8px 12px;
+}
+
+.pending-actions .pending-skip {
+    background: #fbeff0;
+    border-color: #efd6da;
+    color: var(--red);
+}
+
+.pending-actions .pending-skip:hover {
+    background: #f4dfe2;
+}
+
+.pending-actions .cancellation-action {
+    flex-basis: 100%;
+}
+
+.pending-actions .cancellation-action:not(:first-child) {
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+}
+
+.pending-actions .cancellation-action select {
+    min-height: 44px;
+    min-width: 0;
+    flex: 1;
+}
+
+.pending-actions .cancellation-action .text-button {
+    min-height: 44px;
+    padding-inline: 4px;
+}
+
+@media (max-width: 1100px) {
+    .pending-ticket {
+        grid-template-columns: minmax(5.25rem, auto) minmax(0, 1fr);
+    }
+
+    .pending-actions {
+        grid-column: 1 / -1;
+    }
+}
+
+@media (max-width: 600px) {
+    .next-call-card {
+        padding: 12px 14px;
+        margin-bottom: 16px;
+    }
+
+    .next-call-card form,
+    .next-call-card .button {
+        width: 100%;
+    }
 }

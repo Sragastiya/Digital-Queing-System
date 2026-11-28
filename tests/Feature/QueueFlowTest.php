@@ -93,7 +93,7 @@ class QueueFlowTest extends TestCase
         $queue = app(QueueService::class);
         $queue->transition($ticket, 'cancel', $op, $staff->id, 'staff');
         $this->expectException(ValidationException::class);
-        $queue->transition($ticket, 'cancel', $op, $staff->id, 'skipped');
+        $queue->transition($ticket, 'cancel', $op, $staff->id, 'customer_request');
     }
 
     public function test_waiting_position_excludes_called_and_cancelled_tickets(): void
@@ -101,9 +101,12 @@ class QueueFlowTest extends TestCase
         [$a] = $this->issue();
         [$b] = $this->issue();
         [$c] = $this->issue();
-        QueueSetting::find(1)->update(['estimate_interval_minutes' => 4]);
+        QueueSetting::find(1)->update(['dine_in_seed_minutes' => 4]);
         $estimate = app(WaitEstimateService::class);
-        $this->assertSame(8, $estimate->snapshot(QueueType::DineIn, $c)['estimate_minutes']);
+        $this->assertSame(16, $estimate->snapshot(QueueType::DineIn, $c)['estimate_minutes']);
+        $this->assertSame(15, $estimate->snapshot(QueueType::DineIn, $c)['estimate_min']);
+        $this->assertSame(20, $estimate->snapshot(QueueType::DineIn, $c)['estimate_max']);
+        $this->assertSame(4, $estimate->snapshot(QueueType::DineIn, $c)['people_ahead']);
         $staff = $this->staff();
         $queue = app(QueueService::class);
         $queue->callNext((string) Str::uuid(), $staff->id, QueueType::DineIn);
@@ -113,22 +116,27 @@ class QueueFlowTest extends TestCase
         $this->assertNull($estimate->snapshot(QueueType::DineIn, $a->fresh())['estimate_minutes']);
     }
 
-    public function test_no_show_is_manual_and_eligible_at_the_deadline(): void
+    public function test_no_show_skip_is_manual_and_eligible_at_the_deadline(): void
     {
-        $this->freezeTime();
+        $this->freezeSecond();
         [$ticket,$token] = $this->issue();
         $staff = $this->staff();
         $queue = app(QueueService::class);
         $ticket = $queue->callNext((string) Str::uuid(), $staff->id, QueueType::DineIn);
-        try {
-            $queue->transition($ticket, 'cancel', (string) Str::uuid(), $staff->id, 'no_show');
-            $this->fail('Early cancellation accepted');
-        } catch (ValidationException) {
-        }
-        $this->travel(15)->minutes();
+        $this->actingAs($staff);
+        $url = route('staff.transition', [$ticket, 'skip']);
+        $data = ['queue_type' => 'dine_in', 'operation_id' => (string) Str::uuid()];
+        $this->travelTo($ticket->arrival_deadline->subSecond());
+        $this->postJson($url, $data)->assertUnprocessable();
+
+        $this->travelTo($ticket->arrival_deadline);
         $this->get('/tiket/'.$token.'/status')->assertJsonPath('status', 'called');
-        $queue->transition($ticket, 'cancel', (string) Str::uuid(), $staff->id, 'no_show');
-        $this->assertSame(TicketStatus::Cancelled, $ticket->fresh()->status);
+        $this->post($url, $data)->assertRedirect();
+        $this->assertSame(TicketStatus::Skipped, $ticket->fresh()->status);
+        $this->assertDatabaseHas('queue_events', [
+            'queue_ticket_id' => $ticket->id, 'operation_id' => $data['operation_id'],
+            'action' => 'skip', 'reason' => 'no_show', 'from_status' => 'called', 'to_status' => 'skipped',
+        ]);
     }
 
     public function test_customer_cannot_cancel_arrived_ticket(): void

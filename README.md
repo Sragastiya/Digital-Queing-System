@@ -88,6 +88,12 @@ Pembaruan pilihan pelanggan memakai migration `2026_11_18_000001_add_customer_qu
 
 Migration `2026_11_18_000002_add_auto_call_settings` menambahkan pengaturan panggilan otomatis untuk kedua layanan. Setelah migration, pengaturan awal keduanya **Nonaktif**. Pemberitahuan pembatalan memakai riwayat yang tersedia dan dapat tampil sebelum migration pengaturan ini.
 
+Migration `2026_11_25_000001_add_service_estimate_seeds` menambahkan nilai awal estimasi per layanan (`dine_in_seed_minutes` dan `takeaway_seed_minutes`, keduanya default kosong/`null`) untuk digunakan saat tiket selesai dalam 60 menit terakhir masih kurang dari 3.
+
+Migration `2026_11_27_000001_add_active_ticket_quotas` menambahkan kuota tiket aktif yang terpisah untuk kedua layanan. Setelan awal kosong, sehingga staf dapat memilih kuota sesuai kondisi restoran.
+
+Migration `2026_11_27_000002_add_restaurant_operations` menambahkan status operasional, jam pendaftaran, dan batas ETA. Instalasi yang sudah berjalan tetap Berjalan dengan jam dan batas baru kosong sampai staf mengaturnya.
+
 ## Verifikasi
 
 Bagian ini untuk pengembangan dan pengujian, bukan langkah wajib setiap kali menjalankan aplikasi. Siapkan database pengujian terpisah, salin konfigurasi `.env` menjadi `.env.testing`, lalu sesuaikan `APP_ENV=testing`, `DB_DATABASE`, dan kredensialnya. Nama database pengujian harus berakhiran `_testing`. Pengujian menggunakan `RefreshDatabase`; jangan mengarahkannya ke database operasional.
@@ -108,7 +114,13 @@ Jenis layanan, nama pelanggan, dan jumlah orang wajib diisi; nomor telepon bersi
 
 Kedua layanan mempertahankan tahap Menunggu → Dipanggil → Hadir → Selesai. Staf mengonfirmasi kedatangan sebelum menyelesaikan tiket. Pada Makan di Tempat, selesai berarti sudah diarahkan ke meja; Bawa Pulang menampilkan konfirmasi penyelesaian layanan oleh staf tanpa menambah tahap pemesanan/penyiapan baru. Beberapa pelanggan tetap dapat dipanggil dan menunggu kedatangan secara bersamaan.
 
-Nomor tetap memakai urutan global `A-…` tanpa reset, sehingga tiket lama tidak berubah; nomor yang diselingi layanan lain bukan posisi antrean. Konvensi nomor `M-…`/`B-…` pada Figma belum diterapkan sebagai aturan baru. Interval perkiraan dan batas hadir yang sudah ada tetap dipakai bersama; perhitungan jumlah di depan dan estimasi dipisahkan menurut layanan.
+Sebelum memanggil, staf melihat nomor dan jumlah orang pada rombongan berikutnya. Untuk Makan di Tempat, periksa apakah ada meja yang muat. Jika rombongan berikutnya berubah sebelum klik diproses, dasbor meminta staf memeriksa kembali nomor dan jumlah orang.
+
+Untuk membatasi pendaftaran, pilih tab layanan dan buka **Kuota pendaftaran**. Kuota menghitung tiket Menunggu, Dipanggil, dan Hadir. Staf juga dapat memasang batas perkiraan tunggu per layanan. Kosongkan setiap nilai untuk melepas batas tersebut. Saat kuota tercapai atau perkiraan tunggu melebihi batas, layanan tampil **Penuh**. Tiket yang sudah terdaftar tetap dapat diproses.
+
+Atur jam buka pendaftaran, jam tutup, dan batas 30–60 menit sebelum tutup pada pengaturan operasional. Jam berlaku setiap hari dalam WITA. Setelah batas, staf masih dapat melayani tiket yang ada. Dari panel operasional, **Jeda** menahan panggilan dan membekukan waktu hadir sambil menyimpan tiket. **Tutup** membatalkan tiket Menunggu dan Dipanggil dengan riwayat, sementara tiket Hadir dapat diselesaikan. Gunakan **Buka kembali** untuk menerima pendaftaran baru sesuai jam dan batas aktif.
+
+Nomor tetap memakai urutan global `A-…` tanpa reset, sehingga tiket lama tidak berubah; nomor yang diselingi layanan lain bukan posisi antrean. Konvensi nomor `M-…`/`B-…` pada Figma belum diterapkan sebagai aturan baru. Estimasi waktu tunggu dihitung dinamis per layanan dari selang antar-panggilan hingga 10 tiket selesai terakhir dalam 60 menit (berbobot jumlah orang di depan untuk Makan di Tempat, per tiket untuk Bawa Pulang) dan ditampilkan dalam rentang kelipatan 5 menit. Jika kurang dari 3 tiket selesai, sistem memakai nilai awal per layanan bila sudah diatur staf.
 
 Pembatalan atau tindakan melewati antrean mengakhiri tiket. Pelanggan yang kembali harus mengambil nomor baru.
 
@@ -116,7 +128,7 @@ Jika pelanggan membatalkan tiketnya setelah dipanggil, dasbor staf menampilkan p
 
 Pada **Ubah atau batalkan antrean**, pelanggan dapat tetap menunggu, pindah layanan, memberi giliran atau membatalkan dengan alasan. Pindah/beri giliran hanya tersedia saat Menunggu; pembatalan juga tersedia saat Dipanggil. Pindah layanan menutup nomor lama dan membuat nomor baru di akhir antrean tujuan; simpan tautan tiket baru. Beri giliran memundurkan posisi di belakang hingga tiga pelanggan yang masih menunggu dalam layanan yang sama, tanpa mengganti nomor. Jika kurang dari tiga, pindah ke akhir; jika tidak ada, posisi tidak berubah. Tindakan ini dapat dikonfirmasi lagi, sedangkan pengiriman ulang permintaan yang sama tidak memindahkan dua kali.
 
-Batas kedatangan 15 menit merupakan **aturan usulan yang masih perlu divalidasi**. Sistem menandai tiket yang melewati batas waktu, sedangkan staf menentukan pembatalannya. Perkiraan waktu tunggu belum tersedia sampai interval dikonfigurasi melalui dasbor. Nilai waktu tersebut perlu divalidasi bersama pihak restoran.
+Batas hadir awal adalah 15 menit untuk Makan di Tempat dan 10 menit untuk Bawa Pulang. Saat waktu habis, staf dapat mengonfirmasi kedatangan, memilih **Lewati**, atau memberikan satu kali **Perpanjang 15 menit**. Pelanggan yang dilewati perlu mengambil nomor baru. Untuk permintaan seperti pelanggan kehilangan tautan, staf tetap dapat memilih **Batalkan** dengan alasan. Batas hadir dan akurasi estimasi masih perlu divalidasi bersama pihak restoran.
 
 ## Dokumentasi dan keamanan
 

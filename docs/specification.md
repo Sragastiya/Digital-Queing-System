@@ -1,5 +1,42 @@
 # Spesifikasi dan catatan keputusan
 
+## Status operasional restoran dan batas pendaftaran — 27 November 2026
+
+D09 mempertahankan FIFO untuk Makan di Tempat. Jika rombongan terdepan belum muat, staf menunggu meja yang sesuai. Kapasitas penyiapan Bawa Pulang masih menunggu definisi slot dan arti opsi gabung/pisah.
+
+- **Jeda** berlaku untuk kedua layanan. Tiket aktif dipertahankan. Pendaftaran, panggilan manual dan otomatis, konfirmasi hadir, lewati/perpanjang, pindah layanan dan beri giliran berhenti. ETA disembunyikan dan sisa waktu hadir berhenti berjalan. Staf bisa menyelesaikan tiket Hadir. Pembatalan yang sudah diizinkan tetap tersedia tanpa panggilan otomatis susulan. Saat dilanjutkan, deadline yang masih aktif digeser sesuai lama jeda. Tiket yang sudah terlambat tetap terlambat.
+- **Tutup** membatalkan tiket Menunggu dan Dipanggil dengan alasan penutupan restoran dan event per tiket. Hadir dapat diselesaikan. Buka kembali mengizinkan pendaftaran baru sesuai jam dan kuota. Riwayat pembatalan tetap tersimpan.
+- **Jam pendaftaran** opsional dan berlaku setiap hari dalam WITA. Staf memilih jam buka dan tutup serta batas 30–60 menit sebelum tutup. Tepat pada batas itu dan di luar jam penerimaan, pendaftaran mandiri, tambah manual, dan pindah layanan ditolak. Panggilan dan penyelesaian tiket yang sudah ada tetap tersedia bila status operasional Berjalan. Jadwal jam ini hanya mengatur pendaftaran dan tidak membatalkan tiket secara otomatis. Jam tutup boleh melewati tengah malam.
+- **Batas perkiraan tunggu** opsional per layanan dan dapat diatur staf bersama kuota tiket. Pendaftaran berhenti bila perkiraan untuk pemohon berikutnya sebelum pembulatan melampaui batas. Jika perkiraan belum diketahui, kuota tiket tetap berlaku. Batas ETA dan kuota tiket dapat dikosongkan. Tidak ada angka operasional bawaan atau perkiraan jam buka kembali saat layanan Penuh.
+
+## Kuota pendaftaran dan pratinjau panggilan — 27 November 2026
+
+F13 menerapkan kuota tiket aktif per layanan. Status Waiting, Called dan Arrived memakai kuota. Status terminal membebaskan slot. Pendaftaran menjadi **Penuh** ketika jumlah tiket aktif mencapai atau melebihi kuota dan kembali **Buka** ketika jumlahnya turun di bawah kuota. Staf mengatur tiap layanan secara terpisah. Nilai kosong mempertahankan pendaftaran tanpa kuota sampai nilai dipilih. Angka 30/20 dalam proposal masih memerlukan validasi.
+
+Batas berlaku untuk tiket baru dari pelanggan, penambahan oleh staf dan tiket tujuan saat pindah layanan. Penolakan tidak menghabiskan nomor atau membatalkan tiket asal. Retry sah tetap mengembalikan hasil yang tercatat meski kuota kini penuh. Halaman pendaftaran memantau status Buka/Penuh tanpa membuang isian. Penuh membatasi pendaftaran saja, sehingga staf tetap bisa memanggil atau menyelesaikan tiket yang sudah ada.
+
+F6 menampilkan nomor dan jumlah orang pada tiket Waiting berikutnya di dasbor, mengikuti urutan layanan sebelum filter dan paginasi daftar. Staf Makan di Tempat memeriksa kecocokan meja sebelum memanggil. Sistem memeriksa ulang kandidat dalam transaksi, agar klik pada pratinjau lama tidak memanggil rombongan lain. FIFO, check-in, penyelesaian, dan panggilan otomatis D05 tetap berlaku.
+
+D09 di atas melengkapi F10 dan F13. Kapasitas pemrosesan Bawa Pulang belum diterapkan.
+
+## Kedatangan terlambat dan tiket dilewati — 27 November 2026
+
+Pengguna menyetujui aturan F7 yang dicatat pada D07. Panggilan baru memberi batas hadir awal 15 menit (default Makan di Tempat) atau 10 menit (Bawa Pulang), termasuk ketika dipanggil otomatis oleh D05. Deadline yang sudah tersimpan pada tiket tidak dihitung ulang. Halaman pelanggan memperingatkan saat waktu tersisa lima menit dan menunjukkan **Waktu habis** jika deadline terlewati. Tiket tetap **Dipanggil** sampai staf bertindak atau pelanggan membatalkannya.
+
+Pada atau setelah deadline, staf dapat memilih **Lewati**, memberikan satu kali **Perpanjang 15 menit** sejak tindakan disetujui, atau tetap mengonfirmasi kedatangan. Perpanjangan memperbarui deadline tanpa mengganti waktu panggilan, nomor tiket atau urutan antrean. Status **Dilewati** bersifat akhir. Halaman pelanggan menampilkan alasan tidak hadir dan tautan untuk mengambil nomor baru di akhir antrean. Riwayat pembatalan lama dengan alasan `skipped` atau `no_show` tetap terbaca sebagai riwayat lama.
+
+Staf dapat membatalkan tiket aktif dengan alasan tersendiri, termasuk permintaan pelanggan yang kehilangan tautan, gangguan layanan, atau alasan lainnya. Staf tetap dapat membatalkan setelah check-in. D05 hanya berlaku saat pelanggan membatalkan tiket Called. Status Dilewati tidak masuk sampel ETA yang hanya menggunakan tiket Completed. F7 tidak membutuhkan migration. Penghentian hitung mundur saat jeda mengikuti D09.
+
+## Estimasi waktu tunggu dinamis dan berbobot jumlah orang — 25 November 2026
+
+Pengguna menyetujui implementasi estimasi waktu tunggu dinamis dan berbobot jumlah orang (D06) berdasarkan S-PROP-REV §6.2.3 dengan penegasan aturan berikut:
+
+- **Sampel per layanan:** menggunakan maksimal 10 tiket `Completed` terakhir per layanan yang memiliki `called_at` dan `completed_at` serta selesai dalam 60 menit terakhir. Tiket `Cancelled` (termasuk `skipped`/`no_show`/`service_switch`) tidak dihitung.
+- **Rata-rata bergerak berbobot (EWMA):** kedua layanan memakai `0,3 × data_terbaru + 0,7 × nilai_sebelumnya` atas selang antar-panggilan (`called_at` berurutan) dari sampel tersebut. Pada Makan di Tempat (`w_DI`), setiap selang dibagi `party_size` tiket sebelumnya (rombongan yang mengosongkan meja); pada Bawa Pulang (`t_TA`), selang dihitung per tiket tanpa bobot jumlah orang.
+- **Nilai awal opsional per layanan:** bila sampel selesai dalam 60 menit terakhir kurang dari 3 tiket, sistem memakai nilai awal yang dikonfigurasi staf (`dine_in_seed_minutes` menit/orang untuk Makan di Tempat, `takeaway_seed_minutes` menit/tiket untuk Bawa Pulang). Keduanya default `null` sehingga menampilkan `Belum tersedia` sampai dikonfigurasi atau tersedia minimal 3 sampel selesai.
+- **Tampilan rentang dan jumlah orang di depan:** estimasi mentah (`total orang di depan × w_DI` untuk Makan di Tempat; `jumlah tiket di depan × t_TA` untuk Bawa Pulang) ditampilkan sebagai rentang `0,8×` sampai `1,2×` dibulatkan ke kelipatan 5 menit terdekat (`0` bila 0 di depan, `± X` bila batas bawah dan atas sama). Halaman tiket pelanggan juga menampilkan total orang di depan; payload JSON status tetap bebas dari nama, telepon, dan hash akses.
+- **Migration:** `2026_11_25_000001_add_service_estimate_seeds` menambahkan kolom nilai awal opsional pada `queue_settings` tanpa mengubah data lama. Migration belum dijalankan pada database lokal operasional.
+
 ## Pemberitahuan pembatalan dan panggilan otomatis — 18 November 2026
 
 Pengguna menyetujui D05. Dasbor menampilkan lima pembatalan terbaru yang dilakukan pelanggan setelah dipanggil, dengan nomor tiket, jenis layanan dan waktu. Kedua layanan tampil pada panel yang sama, terpisah dari filter dan paginasi daftar. Pemberitahuan berasal dari riwayat dan tetap terlihat setelah muat ulang. Jika ada panggilan pengganti otomatis, nomor penggantinya ikut ditampilkan.
@@ -47,7 +84,7 @@ Pada tabel implementasi awal di bawah, D = presentasi historis `A\Draf_Presentas
 | Pilihan/pembatalan pelanggan | D4,6,10; F; S-PROP-REV §6.2.5/F12 dan persetujuan 18 November | Tetap, pindah layanan, beri giliran, batal dengan alasan; aturan status mengikuti rekaman 18 November |
 | Login dan daftar staf | D6,11; P16 | Session login, pencarian/filter/paginasi |
 | Panggil/hadir/selesai | D3,7,11; P F5-F6 | FIFO; beberapa Called; hadir oleh staf; selesai saat diarahkan ke meja |
-| Lewati/tidak hadir | D7,11; P F7 | Cancelled dengan alasan; tidak ada pemulihan posisi |
+| Lewati/tidak hadir | D7,11; S-PROP-REV §6.2.4/F7 dan D07 | Dilewati jika staf melewati tiket yang sudah habis waktu; tidak ada pemulihan posisi |
 | Tambah oleh staf | P3; F; tidak dihapus oleh D | Form menggunakan validasi dan urutan yang sama |
 | Riwayat dan waktu | D9; P16 | Event dan timestamp dalam transaksi yang sama |
 
@@ -64,9 +101,7 @@ Catatan cakupan historis: keputusan Completed sebagai diarahkan ke meja berasal 
 
 ## Default teknis/usulan yang belum divalidasi restoran
 
-- Grace 15 menit sejak called_at. Snapshot deadline per tiket. Overdue tidak membatalkan otomatis.
-- Staf boleh menerima pelanggan overdue selama tiket belum dibatalkan.
-- Staf dapat membatalkan Arrived dengan alasan staff; skip tidak tersedia setelah hadir.
+- Default batas hadir awal 15 menit Makan di Tempat dan 10 menit Bawa Pulang. Waktu habis tidak mengubah status otomatis. Lihat D07 untuk opsi staf.
 - Near-turn <=2 Waiting di depan. Polling 5 detik. Batas panjang nama 120, telepon 40; jumlah orang positif, maksimum penyimpanan 65535 bukan kebijakan restoran.
 - Nomor naik terus tanpa reset tengah malam. UTC disimpan, WITA ditampilkan.
 - Nomor terakhir dipanggil bukan satu-satunya pelanggan yang boleh datang.
@@ -76,9 +111,9 @@ Catatan cakupan historis: keputusan Completed sebagai diarahkan ke meja berasal 
 
 Proposal historis S-PROP F2 menyebut nama+jumlah orang; prose menyebut nama+telepon. Figma menggabungkan keduanya. Pilihan pengguna menjadi baseline prototipe dan harus dibawa ke validasi stakeholder.
 
-Tanyakan narasumber tentang grace 15 menit, pelanggan yang terlambat, beberapa panggilan serentak, tujuan telepon, batas ukuran rombongan, interval ETA, ambang near-turn, dan kebijakan data sebelum penggunaan operasional. Observasi awal dilakukan saat sepi; jangan mengklaim perilaku jam puncak atau akurasi estimasi sudah terbukti.
+Validasi bersama narasumber batas hadir 15/10 menit, penanganan pelanggan terlambat, beberapa panggilan serentak, tujuan telepon, batas ukuran rombongan, nilai awal ETA, ambang near-turn, dan kebijakan data sebelum penggunaan operasional. Observasi awal dilakukan saat sepi.
 
-F9 bilingual, F10 buka/tutup antrean, F11 ringkasan per jam dari proposal historis tetap backlog opsional pada prototipe. S-PROP-REV mengusulkan kuota/status layanan dan perubahan prioritas F10/F13, tetapi konflik tersebut belum ditetapkan sebagai perubahan keputusan; D02–D03/U05 tetap berlaku untuk emergency controls. Tidak termasuk menu, pembayaran, reservasi jauh hari, integrasi kasir, banyak restoran, pemantauan meja otomatis, atau analitik lanjutan.
+F9 bilingual dan F11 ringkasan per jam tetap backlog opsional. F10/F13 tersedia sesuai D09 dan cakupan di atas. Definisi kapasitas pemrosesan Bawa Pulang tetap terbuka. Tidak termasuk menu, pembayaran, reservasi jauh hari, integrasi kasir, banyak restoran, pemantauan meja otomatis, atau analitik lanjutan.
 
 ## Tahap berikutnya
 

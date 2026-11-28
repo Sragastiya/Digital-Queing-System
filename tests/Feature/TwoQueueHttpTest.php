@@ -74,6 +74,7 @@ class TwoQueueHttpTest extends TestCase
 
     public function test_positions_and_cancel_or_skip_actions_do_not_change_the_other_queue(): void
     {
+        $this->freezeSecond();
         [$dineFirst, $dineToken] = $this->issue(QueueType::DineIn, 'Dine pertama');
         [$takeFirst, $takeToken] = $this->issue(QueueType::Takeaway, 'Take pertama');
         [$dineNext, $dineNextToken] = $this->issue(QueueType::DineIn, 'Dine kedua');
@@ -85,8 +86,12 @@ class TwoQueueHttpTest extends TestCase
         $this->get('/tiket/'.$dineNextToken.'/status')->assertJsonPath('snapshot.ahead', 1)->assertJsonPath('snapshot.waiting_count', 2);
         $this->get('/tiket/'.$takeNextToken.'/status')->assertJsonPath('snapshot.ahead', 0)->assertJsonPath('snapshot.waiting_count', 1);
 
-        $this->actingAs(User::factory()->create())->post('/staf/tiket/'.$dineFirst->id.'/cancel', ['queue_type' => 'dine_in', 'reason' => 'skipped', 'operation_id' => (string) Str::uuid()])->assertRedirect();
-        $this->assertSame('skipped', $dineFirst->fresh()->cancellation_reason);
+        $this->actingAs(User::factory()->create());
+        $this->post('/staf/panggil', ['queue_type' => 'dine_in', 'operation_id' => (string) Str::uuid()])->assertRedirect();
+        $this->travel(15)->minutes();
+        $this->post('/staf/tiket/'.$dineFirst->id.'/skip', ['queue_type' => 'dine_in', 'operation_id' => (string) Str::uuid()])->assertRedirect();
+        $this->assertSame(TicketStatus::Skipped, $dineFirst->fresh()->status);
+        $this->get('/tiket/'.$dineToken.'/status')->assertJsonPath('status', 'skipped');
         $this->assertSame(TicketStatus::Waiting, $takeNext->fresh()->status);
         $this->get('/tiket/'.$takeNextToken.'/status')->assertJsonPath('snapshot.waiting_count', 1);
         $this->get('/tiket/'.$dineNextToken.'/status')->assertJsonPath('snapshot.ahead', 0);
