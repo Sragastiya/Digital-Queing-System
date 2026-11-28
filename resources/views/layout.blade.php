@@ -6,7 +6,7 @@
     <meta name="referrer" content="no-referrer">
     <title>@yield('title', __('queue.layout.default_title')) · Bu Andika</title>
     <link rel="stylesheet" href="{{ asset('app.css') }}">
-    <script>window.PBL_I18N = @json(__('queue.js'));</script>
+    <script>window.PBL_I18N = <?= json_encode(__('queue.js'), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;</script>
     <script src="{{ asset('app.js') }}" defer></script>
 </head>
 <body class="{{ ($staff ?? false) ? 'staff-app' : 'customer-app' }}">

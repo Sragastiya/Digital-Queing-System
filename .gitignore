@@ -27,6 +27,7 @@ Homestead.json
 Homestead.yaml
 Thumbs.db
 AGENTS.md
+AGENTS.md.bad
 
 # Machine-local data, verification outputs, and secrets
 /storage/local/
