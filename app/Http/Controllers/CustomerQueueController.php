@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\CustomerCancellationReason;
 use App\Enums\QueueType;
 use App\Enums\TicketStatus;
+use App\Http\Middleware\SetCustomerLocale;
 use App\Http\Requests\JoinQueueRequest;
 use App\Models\QueueSetting;
 use App\Models\QueueTicket;
@@ -106,14 +107,27 @@ class CustomerQueueController extends Controller
         ])->header('Cache-Control', 'no-store, private');
     }
 
+    public function switchLocale(Request $request)
+    {
+        $data = $request->validate([
+            'locale' => ['required', Rule::in(SetCustomerLocale::SUPPORTED)],
+            'redirect_to' => ['nullable', 'string', 'regex:/^\/(?!\/)/'],
+        ]);
+        $request->session()->put('customer_locale', $data['locale']);
+
+        return isset($data['redirect_to'])
+            ? redirect($data['redirect_to'])
+            : redirect()->back();
+    }
+
     public function cancel(Request $request, string $token, QueueService $queue)
     {
         $request->validate(['operation_id' => ['required', 'uuid'], 'reason' => ['required', Rule::enum(CustomerCancellationReason::class)]], [
-            'reason.required' => 'Pilih alasan pembatalan.', 'reason.enum' => 'Pilih alasan pembatalan yang tersedia.',
+            'reason.required' => __('queue.validation.cancel_reason_required'), 'reason.enum' => __('queue.validation.cancel_reason_enum'),
         ]);
         $queue->transition($this->find($token), 'cancel', $request->string('operation_id')->toString(), null, $request->string('reason')->toString());
 
-        return redirect()->route('ticket.show', ['token' => $token])->with('notice', 'Antrean dibatalkan. Untuk kembali, ambil nomor baru.');
+        return redirect()->route('ticket.show', ['token' => $token])->with('notice', __('queue.notices.cancelled'));
     }
 
     public function giveTurn(Request $request, string $token, QueueService $queue)
@@ -121,18 +135,18 @@ class CustomerQueueController extends Controller
         $request->validate(['operation_id' => ['required', 'uuid']]);
         $queue->giveTurn($this->find($token), $request->string('operation_id')->toString());
 
-        return redirect()->route('ticket.show', ['token' => $token])->with('notice', 'Posisi diperbarui setelah memberi giliran. Nomor tiket Anda tetap sama.');
+        return redirect()->route('ticket.show', ['token' => $token])->with('notice', __('queue.notices.gave_turn'));
     }
 
     public function switchService(Request $request, string $token, QueueService $queue)
     {
         $data = $request->validate(['operation_id' => ['required', 'uuid'], 'queue_type' => ['required', Rule::enum(QueueType::class)]], [
-            'queue_type.required' => 'Pilih layanan tujuan.', 'queue_type.enum' => 'Pilih layanan yang tersedia.',
+            'queue_type.required' => __('queue.validation.switch_service_required'), 'queue_type.enum' => __('queue.validation.switch_service_enum'),
         ]);
         $result = $queue->switchService($this->find($token), $token, QueueType::from($data['queue_type']), $data['operation_id']);
 
         return redirect()->route('ticket.show', ['token' => $result['token']])
             ->header('Cache-Control', 'no-store, private')->header('Referrer-Policy', 'no-referrer')
-            ->with('notice', 'Berhasil pindah ke '.$result['ticket']->queue_type->label().'. Gunakan nomor baru dan simpan tautan tiket ini.');
+            ->with('notice', __('queue.notices.switched', ['service' => $result['ticket']->queue_type->label()]));
     }
 }

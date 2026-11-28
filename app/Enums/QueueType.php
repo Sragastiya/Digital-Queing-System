@@ -9,9 +9,6 @@ enum QueueType: string
 
     public function label(): string
     {
-        return match ($this) {
-            self::DineIn => 'Makan di Tempat',
-            self::Takeaway => 'Bawa Pulang',
-        };
+        return __('queue.types.'.$this->value);
     }
 }

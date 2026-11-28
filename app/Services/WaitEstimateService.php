@@ -78,9 +78,9 @@ class WaitEstimateService
     public static function formatRange(?int $min, ?int $max, bool $short = false): string
     {
         if ($min === null || $max === null) {
-            return 'Belum tersedia';
+            return __('queue.estimate.unavailable');
         }
-        $unit = $short ? 'mnt' : 'menit';
+        $unit = $short ? __('queue.estimate.unit_short') : __('queue.estimate.unit_long');
         if ($min === 0 && $max === 0) {
             return '0 '.$unit;
         }

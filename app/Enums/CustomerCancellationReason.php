@@ -11,11 +11,6 @@ enum CustomerCancellationReason: string
 
     public function label(): string
     {
-        return match ($this) {
-            self::TooLong => 'Terlalu lama',
-            self::FoundElsewhere => 'Sudah dapat tempat lain',
-            self::PlansChanged => 'Rencana berubah',
-            self::Other => 'Lainnya',
-        };
+        return __('queue.customer_reasons.'.$this->value);
     }
 }

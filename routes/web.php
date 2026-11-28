@@ -6,6 +6,7 @@ use App\Http\Controllers\StaffQueueController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [CustomerQueueController::class, 'index'])->name('home');
+Route::post('/bahasa', [CustomerQueueController::class, 'switchLocale'])->name('locale.switch');
 Route::post('/antrean', [CustomerQueueController::class, 'store'])->middleware('throttle:queue-write')->name('queue.join');
 Route::get('/antrean/status', [CustomerQueueController::class, 'registrationStatus'])->middleware('throttle:registration-status')->name('queue.registration.status');
 Route::get('/tiket/{token}', [CustomerQueueController::class, 'show'])->name('ticket.show');

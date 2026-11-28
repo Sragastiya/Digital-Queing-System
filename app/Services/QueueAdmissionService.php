@@ -50,7 +50,8 @@ class QueueAdmissionService
     {
         $quota = $settings->activeTicketQuota($type);
         $status = $this->registrationStatus($settings, $type, $activeCount);
-        [$label, $message] = self::DESCRIPTION[$status];
+        $label = __('queue.admission.'.$status.'.label');
+        $message = __('queue.admission.'.$status.'.message');
 
         return ['active_count' => $activeCount, 'quota' => $quota,
             'full' => in_array($status, ['full', 'eta_limit'], true), 'blocked' => $status !== 'open',
@@ -83,8 +84,8 @@ class QueueAdmissionService
         $status = $this->registrationStatus($settings, $type);
         if ($status !== 'open') {
             $message = $status === 'full'
-                ? 'Antrean '.$type->label().' sedang penuh. Coba lagi saat pendaftaran kembali buka.'
-                : self::DESCRIPTION[$status][1];
+                ? __('queue.admission.full_service', ['service' => $type->label()])
+                : __('queue.admission.'.$status.'.message');
             throw ValidationException::withMessages(['queue_type' => $message]);
         }
     }

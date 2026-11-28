@@ -27,12 +27,14 @@
     let recoveryTimer = null;
     let fetching = false;
     let optionsTrigger = null;
+    const I18N = window.PBL_I18N || {};
+    const t = (key, fallback) => (typeof I18N[key] === 'string' ? I18N[key] : fallback);
 
     function formatEstimate(snapshot, short = true) {
         if (snapshot.estimate_min === null || snapshot.estimate_max === null) {
-            return 'Belum tersedia';
+            return t('estimate_unavailable', 'Belum tersedia');
         }
-        const unit = short ? 'mnt' : 'menit';
+        const unit = short ? t('unit_short', 'mnt') : t('unit_long', 'menit');
         if (snapshot.estimate_min === 0 && snapshot.estimate_max === 0) {
             return '0 ' + unit;
         }
@@ -84,9 +86,12 @@
         const blocked = selectedState?.dataset.blocked === 'true';
         const alternative = blocked && registrationStates.find(state => state.dataset.blocked === 'false');
         const status = selectedState?.dataset.status;
-        const reason = { full: 'Antrean layanan ini penuh.', eta_limit: 'Perkiraan tunggu melebihi batas layanan ini.' }[status];
+        const reason = {
+            full: t('reason_full', 'Antrean layanan ini penuh.'),
+            eta_limit: t('reason_eta_limit', 'Perkiraan tunggu melebihi batas layanan ini.')
+        }[status];
         const message = reason
-            ? reason + (alternative ? ' Isian Anda tetap ada jika beralih layanan.' : ' Coba lagi saat pendaftaran tersedia.')
+            ? reason + (alternative ? t('alt_keep_input', ' Isian Anda tetap ada jika beralih layanan.') : t('alt_try_again', ' Coba lagi saat pendaftaran tersedia.'))
             : selectedState?.dataset.message || '';
         if (registrationAvailability) registrationAvailability.hidden = !message;
         if (registrationFeedback && registrationFeedback.textContent.trim() !== message) registrationFeedback.textContent = message;
@@ -94,20 +99,20 @@
             registrationAlternative.hidden = !alternative;
             if (alternative) {
                 registrationAlternative.dataset.target = alternative.dataset.registrationState;
-                registrationAlternative.textContent = 'Pilih ' + alternative.dataset.serviceLabel;
+                registrationAlternative.textContent = t('choose_service', 'Pilih ') + alternative.dataset.serviceLabel;
             }
         }
         const submit = registration.querySelector('[data-queue-submit]');
         if (!submit) return;
         const blockedLabels = {
-            full: 'Antrean penuh',
-            eta_limit: 'Batas perkiraan tunggu terlampaui',
-            paused: 'Pendaftaran dijeda'
+            full: t('btn_full', 'Antrean penuh'),
+            eta_limit: t('btn_eta_limit', 'Batas perkiraan tunggu terlampaui'),
+            paused: t('btn_paused', 'Pendaftaran dijeda')
         };
         submit.disabled = !selected || blocked;
         const label = blocked
-            ? (blockedLabels[status] || 'Pendaftaran ditutup')
-            : (selected ? submit.dataset.queueSubmit : 'Pilih layanan terlebih dahulu');
+            ? (blockedLabels[status] || t('btn_closed', 'Pendaftaran ditutup'))
+            : (selected ? submit.dataset.queueSubmit : t('btn_select_first', 'Pilih layanan terlebih dahulu'));
         if (submit.textContent !== label) submit.textContent = label;
     }
 
@@ -118,14 +123,14 @@
             label.dataset.blocked = String(state.blocked);
             label.dataset.status = state.status;
             label.dataset.message = state.message;
-            const text = state.label.replace(/^Pendaftaran /, '');
+            const text = state.label.replace(/^(Pendaftaran|Registration) /, '');
             if (label.textContent !== text) label.textContent = text;
         });
         registration.querySelectorAll('[data-queue-snapshot]').forEach(panel => {
             const estimate = panel.querySelector('[data-registration-estimate]');
             const status = services?.[panel.dataset.queueSnapshot]?.status;
             if (!estimate || !status) return;
-            const text = status === 'paused' ? 'Dijeda' : status === 'closed' ? 'Belum tersedia' : estimate.dataset.openEstimate;
+            const text = status === 'paused' ? t('paused', 'Dijeda') : status === 'closed' ? t('unavailable', 'Belum tersedia') : estimate.dataset.openEstimate;
             if (estimate.textContent !== text) estimate.textContent = text;
         });
         syncQueueSelection();
@@ -218,17 +223,21 @@
             pendingSubmitter = event.submitter;
             returnFocus = event.submitter || document.activeElement;
             document.getElementById('confirm-title').textContent = form.dataset.confirm;
-            document.getElementById('confirm-copy').textContent = form.dataset.confirmCopy || 'Nomor akan keluar dari antrean. Untuk kembali, pelanggan perlu mengambil nomor baru.';
-            const confirmation = { change: 'KONFIRMASI PERUBAHAN', skip: 'KONFIRMASI LEWATI ANTREAN', close: 'KONFIRMASI TUTUP LAYANAN' };
-            dialog.querySelector('.dialog-eyebrow').textContent = confirmation[form.dataset.confirmKind] || 'KONFIRMASI PEMBATALAN';
+            document.getElementById('confirm-copy').textContent = form.dataset.confirmCopy || t('confirm_copy_default', 'Nomor akan keluar dari antrean. Untuk kembali, pelanggan perlu mengambil nomor baru.');
+            const confirmation = {
+                change: t('confirm_eyebrow_change', 'KONFIRMASI PERUBAHAN'),
+                skip: t('confirm_eyebrow_skip', 'KONFIRMASI LEWATI ANTREAN'),
+                close: t('confirm_eyebrow_close', 'KONFIRMASI TUTUP LAYANAN')
+            };
+            dialog.querySelector('.dialog-eyebrow').textContent = confirmation[form.dataset.confirmKind] || t('confirm_eyebrow_cancel', 'KONFIRMASI PEMBATALAN');
             const confirmButton = document.getElementById('confirm-submit');
-            confirmButton.textContent = form.dataset.confirmLabel || 'Ya, batalkan';
+            confirmButton.textContent = form.dataset.confirmLabel || t('confirm_btn_default', 'Ya, batalkan');
             confirmButton.classList.toggle('danger', form.dataset.confirmKind !== 'change');
             const reason = form.querySelector('[name="reason"]');
             const reasonCopy = document.getElementById('confirm-reason');
             reasonCopy.hidden = !reason;
-            reasonCopy.textContent = reason ? 'Alasan: ' + reason.selectedOptions[0].textContent : '';
-            dialog.querySelector('[data-close-dialog]').textContent = form.classList.contains('cancel-ticket') ? 'Tetap menunggu' : 'Kembali';
+            reasonCopy.textContent = reason ? t('confirm_reason_prefix', 'Alasan: ') + reason.selectedOptions[0].textContent : '';
+            dialog.querySelector('[data-close-dialog]').textContent = form.classList.contains('cancel-ticket') ? t('confirm_keep_waiting', 'Tetap menunggu') : t('confirm_back', 'Kembali');
             dialog.showModal();
             return;
         }
@@ -245,11 +254,11 @@
         });
         if (formState) {
             formState.hidden = false;
-            formState.textContent = 'Permintaan sedang diproses…';
+            formState.textContent = t('form_processing', 'Permintaan sedang diproses…');
         }
         recoveryTimer = setTimeout(() => {
             restoreSubmission();
-            if (formState) formState.textContent = 'Respons belum diterima. Periksa koneksi, lalu coba lagi jika halaman belum berpindah.';
+            if (formState) formState.textContent = t('form_timeout', 'Respons belum diterima. Periksa koneksi, lalu coba lagi jika halaman belum berpindah.');
         }, 15000);
     });
 
@@ -270,13 +279,13 @@
         const pollingUrl = ticket?.dataset.ticketPoll || board?.dataset.staffPoll || registrationPoll;
         if (!pollingUrl || terminal || busyForm || fetching || document.hidden || dialog?.open || optionsDialog?.open) return;
         if (!navigator.onLine) {
-            setIndicator('Anda sedang offline. Status akan diperbarui setelah tersambung kembali.', true);
+            setIndicator(t('offline', 'Anda sedang offline. Status akan diperbarui setelah tersambung kembali.'), true);
             return;
         }
         fetching = true;
         const refreshButtons = document.querySelectorAll('[data-refresh]');
         refreshButtons.forEach(button => { button.disabled = true; });
-        if (manual) setIndicator('Memperbarui status…');
+        if (manual) setIndicator(t('refreshing', 'Memperbarui status…'));
         try {
             const response = await fetch(pollingUrl, {
                 headers: { Accept: 'application/json' },
@@ -284,7 +293,7 @@
                 signal: AbortSignal.timeout(8000)
             });
             if (response.redirected || response.status === 401 || response.status === 419) {
-                setIndicator('Sesi berakhir. Muat ulang halaman untuk masuk kembali.', true);
+                setIndicator(t('session_expired', 'Sesi berakhir. Muat ulang halaman untuk masuk kembali.'), true);
                 return;
             }
             if (!response.ok) throw new Error('Refresh failed');
@@ -311,10 +320,10 @@
                 };
                 write('[data-ahead]', data.snapshot.ahead);
                 write('[data-people-ahead]', data.snapshot.people_ahead);
-                write('[data-estimate]', data.operation_mode === 'paused' ? 'Dijeda' : formatEstimate(data.snapshot, true));
+                write('[data-estimate]', data.operation_mode === 'paused' ? t('paused', 'Dijeda') : formatEstimate(data.snapshot, true));
                 write('[data-latest-called]', data.snapshot.latest_called || '—');
-                write('#near-title', data.snapshot.near_turn ? 'Giliran hampir tiba' : 'Pantau halaman ini');
-                write('#near-copy', data.snapshot.ahead === 0 ? 'Anda berikutnya. Tunggu sampai staf memanggil nomor Anda.' : 'Biarkan halaman ini terbuka untuk mengetahui kapan nomor Anda dipanggil.');
+                write('#near-title', data.snapshot.near_turn ? t('near_turn_title', 'Giliran hampir tiba') : t('watch_title', 'Pantau halaman ini'));
+                write('#near-copy', data.snapshot.ahead === 0 ? t('next_copy', 'Anda berikutnya. Tunggu sampai staf memanggil nomor Anda.') : t('watch_copy', 'Biarkan halaman ini terbuka untuk mengetahui kapan nomor Anda dipanggil.'));
             } else {
                 const latestCancellation = String(data.latest_cancellation_id ?? '');
                 if (cancellations && latestCancellation !== cancellations.dataset.latestId) {
@@ -335,11 +344,11 @@
                     if (Array.from(select.options).some(option => option.value === value)) select.value = value;
                 });
             }
-            setIndicator('● Diperbarui ' + new Date().toLocaleTimeString('id-ID', {
+            setIndicator(t('updated_prefix', '● Diperbarui ') + new Date().toLocaleTimeString(t('locale', 'id-ID'), {
                 timeZone: 'Asia/Makassar', hour: '2-digit', minute: '2-digit', second: '2-digit'
             }) + ' WITA');
         } catch {
-            setIndicator('Pembaruan terputus. Mencoba lagi otomatis; gunakan Perbarui untuk mencoba sekarang.', true);
+            setIndicator(t('refresh_failed', 'Pembaruan terputus. Mencoba lagi otomatis; gunakan Perbarui untuk mencoba sekarang.'), true);
         } finally {
             fetching = false;
             refreshButtons.forEach(button => { button.disabled = false; });
@@ -350,14 +359,14 @@
         if (!deadlineTimer || !deadlineNotice) return;
         const seconds = Math.ceil((Date.parse(deadlineTimer.dataset.deadline) - Date.now()) / 1000);
         deadlineTimer.textContent = seconds > 0
-            ? 'Sisa waktu ' + Math.floor(seconds / 60) + ' menit ' + seconds % 60 + ' detik'
+            ? t('remaining_prefix', 'Sisa waktu ') + Math.floor(seconds / 60) + t('minutes_word', ' menit ') + seconds % 60 + t('seconds_word', ' detik')
             : '';
         let notice = '';
-        if (seconds <= 0) notice = 'Waktu habis. Hubungi staf untuk konfirmasi kedatangan.';
-        else if (seconds <= 300) notice = 'Sisa waktu 5 menit atau kurang. Segera datang.';
+        if (seconds <= 0) notice = t('deadline_expired', 'Waktu habis. Hubungi staf untuk konfirmasi kedatangan.');
+        else if (seconds <= 300) notice = t('deadline_warning', 'Sisa waktu 5 menit atau kurang. Segera datang.');
         if (notice !== deadlineNotice.textContent) deadlineNotice.textContent = notice;
-        if (arrivalHeading && seconds <= 0 && arrivalHeading.textContent !== 'Hubungi staf di lokasi') {
-            arrivalHeading.textContent = 'Hubungi staf di lokasi';
+        if (arrivalHeading && seconds <= 0 && arrivalHeading.textContent !== t('called_expired_heading', 'Hubungi staf di lokasi')) {
+            arrivalHeading.textContent = t('called_expired_heading', 'Hubungi staf di lokasi');
         }
     }
 
@@ -369,7 +378,7 @@
         setInterval(poll, registrationPoll ? 10000 : 5000);
         document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
         window.addEventListener('online', () => poll(true));
-        window.addEventListener('offline', () => setIndicator('Anda sedang offline. Status akan diperbarui setelah tersambung kembali.', true));
+        window.addEventListener('offline', () => setIndicator(t('offline', 'Anda sedang offline. Status akan diperbarui setelah tersambung kembali.'), true));
     }
     window.addEventListener('pageshow', event => {
         if (!event.persisted) return;

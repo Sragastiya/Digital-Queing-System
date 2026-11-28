@@ -13,10 +13,7 @@ enum TicketStatus: string
 
     public function label(): string
     {
-        return match ($this) {
-            self::Waiting => 'Menunggu', self::Called => 'Dipanggil', self::Arrived => 'Hadir',
-            self::Completed => 'Selesai', self::Skipped => 'Dilewati', self::Cancelled => 'Dibatalkan',
-        };
+        return __('queue.statuses.'.$this->value);
     }
 
     public function isTerminal(): bool

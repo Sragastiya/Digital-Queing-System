@@ -1,15 +1,16 @@
 <!doctype html>
-<html lang="id">
+<html lang="{{ app()->getLocale() }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="referrer" content="no-referrer">
-    <title>@yield('title', 'Antrean Digital') · Bu Andika</title>
+    <title>@yield('title', __('queue.layout.default_title')) · Bu Andika</title>
     <link rel="stylesheet" href="{{ asset('app.css') }}">
+    <script>window.PBL_I18N = @json(__('queue.js'));</script>
     <script src="{{ asset('app.js') }}" defer></script>
 </head>
 <body class="{{ ($staff ?? false) ? 'staff-app' : 'customer-app' }}">
-<a class="skip-link" href="#main">Langsung ke konten</a>
+<a class="skip-link" href="#main">{{ __('queue.layout.skip_link') }}</a>
 @if($staff ?? false)
     <aside class="sidebar" aria-label="Ruang kerja staf">
         <a class="brand inverse" href="{{ route('staff.index') }}">
@@ -37,10 +38,22 @@
         </header>
 @else
     <header class="customer-header">
-        <a class="brand" href="{{ route('home') }}">
-            <span class="brand-mark"><img src="{{ asset('design/ticket.svg') }}" alt=""></span>
-            <span><strong>Nasi Pedas Bu Andika</strong><small>Cabang Utama · Kuta</small></span>
-        </a>
+        <div class="customer-header-inner">
+            <a class="brand" href="{{ route('home') }}">
+                <span class="brand-mark"><img src="{{ asset('design/ticket.svg') }}" alt=""></span>
+                <span><strong>Nasi Pedas Bu Andika</strong><small>{{ __('queue.layout.branch') }}</small></span>
+            </a>
+            <div class="lang-switcher" role="group" aria-label="{{ __('queue.layout.lang_label') }}">
+                @foreach(['id' => 'ID', 'en' => 'EN'] as $code => $label)
+                    <form method="post" action="{{ route('locale.switch') }}">
+                        @csrf
+                        <input type="hidden" name="locale" value="{{ $code }}">
+                        <input type="hidden" name="redirect_to" value="{{ request()->getRequestUri() }}">
+                        <button type="submit" class="lang-button {{ app()->getLocale() === $code ? 'is-active' : '' }}" aria-pressed="{{ app()->getLocale() === $code ? 'true' : 'false' }}">{{ $label }}</button>
+                    </form>
+                @endforeach
+            </div>
+        </div>
     </header>
 @endif
 
@@ -50,7 +63,7 @@
     @endif
     @if($errors->any())
         <div class="errors" role="alert" tabindex="-1" data-error-summary>
-            <strong>Periksa kembali isian Anda.</strong>
+            <strong>{{ __('queue.layout.error_heading') }}</strong>
             <ul>
                 @foreach($errors->all() as $error)
                     <li>{{ $error }}</li>
@@ -66,26 +79,26 @@
     </div>
 @else
     <footer class="customer-footer">
-        <p>Antrean untuk kunjungan saat ini</p>
-        <small>Data pribadi tidak ditampilkan ke pelanggan lain.</small>
+        <p>{{ __('queue.layout.footer_note') }}</p>
+        <small>{{ __('queue.layout.footer_privacy') }}</small>
         @auth
-            <a href="{{ route('staff.index') }}">Dasbor staf</a>
+            <a href="{{ route('staff.index') }}">{{ __('queue.layout.staff_dashboard') }}</a>
         @else
             @unless(request()->routeIs('login'))
-                <a href="{{ route('login') }}">Masuk staf</a>
+                <a href="{{ route('login') }}">{{ __('queue.layout.staff_login') }}</a>
             @endunless
         @endauth
     </footer>
 @endif
 
 <dialog id="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-copy confirm-reason">
-    <span class="dialog-eyebrow">KONFIRMASI PEMBATALAN</span>
-    <h2 id="confirm-title">Batalkan antrean?</h2>
-    <p id="confirm-copy">Nomor akan keluar dari antrean. Untuk kembali, pelanggan perlu mengambil nomor baru.</p>
+    <span class="dialog-eyebrow">{{ __('queue.layout.dialog_eyebrow') }}</span>
+    <h2 id="confirm-title">{{ __('queue.layout.dialog_title') }}</h2>
+    <p id="confirm-copy">{{ __('queue.layout.dialog_copy') }}</p>
     <p id="confirm-reason" class="confirmation-reason" hidden></p>
     <div class="dialog-actions">
-        <button type="button" class="button secondary" data-close-dialog autofocus>Kembali</button>
-        <button type="button" class="button danger" id="confirm-submit">Ya, batalkan</button>
+        <button type="button" class="button secondary" data-close-dialog autofocus>{{ __('queue.layout.dialog_back') }}</button>
+        <button type="button" class="button danger" id="confirm-submit">{{ __('queue.layout.dialog_confirm') }}</button>
     </div>
 </dialog>
 </body>

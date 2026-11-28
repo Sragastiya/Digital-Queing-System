@@ -11,11 +11,6 @@ enum StaffCancellationReason: string
 
     public function label(): string
     {
-        return match ($this) {
-            self::Staff => 'Dibatalkan staf',
-            self::CustomerRequest => 'Permintaan pelanggan',
-            self::ServiceDisruption => 'Gangguan layanan',
-            self::Other => 'Lainnya',
-        };
+        return __('queue.staff_reasons.'.$this->value);
     }
 }

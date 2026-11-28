@@ -22,27 +22,27 @@ class JoinQueueRequest extends FormRequest
 
     public function attributes(): array
     {
-        return ['customer_name' => 'nama pelanggan', 'party_size' => 'jumlah orang', 'phone' => 'nomor telepon'];
+        return __('queue.validation.attributes');
     }
 
     public function messages(): array
     {
         return [
-            'queue_type.required' => 'Pilih jenis layanan terlebih dahulu.',
-            'queue_type.enum' => 'Pilih jenis layanan yang tersedia.',
-            'customer_name.required' => 'Nama pelanggan wajib diisi.',
-            'customer_name.string' => 'Nama pelanggan harus berupa teks.',
-            'customer_name.max' => 'Nama pelanggan maksimal :max karakter.',
-            'party_size.required' => 'Jumlah orang wajib diisi.',
-            'party_size.integer' => 'Jumlah orang harus berupa bilangan bulat.',
-            'party_size.min' => 'Jumlah orang minimal :min.',
-            'party_size.max' => 'Jumlah orang tidak boleh melebihi :max.',
-            'phone.string' => 'Nomor telepon harus berupa teks.',
-            'phone.max' => 'Nomor telepon maksimal :max karakter.',
-            'operation_id.required' => 'Formulir tidak berlaku. Muat ulang halaman, lalu coba lagi.',
-            'operation_id.uuid' => 'Formulir tidak berlaku. Muat ulang halaman, lalu coba lagi.',
-            'access_token.required' => 'Formulir tidak berlaku. Muat ulang halaman, lalu coba lagi.',
-            'access_token.regex' => 'Formulir tidak berlaku. Muat ulang halaman, lalu coba lagi.',
+            'queue_type.required' => __('queue.validation.queue_type_required'),
+            'queue_type.enum' => __('queue.validation.queue_type_enum'),
+            'customer_name.required' => __('queue.validation.customer_name_required'),
+            'customer_name.string' => __('queue.validation.customer_name_string'),
+            'customer_name.max' => __('queue.validation.customer_name_max'),
+            'party_size.required' => __('queue.validation.party_size_required'),
+            'party_size.integer' => __('queue.validation.party_size_integer'),
+            'party_size.min' => __('queue.validation.party_size_min'),
+            'party_size.max' => __('queue.validation.party_size_max'),
+            'phone.string' => __('queue.validation.phone_string'),
+            'phone.max' => __('queue.validation.phone_max'),
+            'operation_id.required' => __('queue.validation.form_invalid'),
+            'operation_id.uuid' => __('queue.validation.form_invalid'),
+            'access_token.required' => __('queue.validation.form_invalid'),
+            'access_token.regex' => __('queue.validation.form_invalid'),
         ];
     }
 }
