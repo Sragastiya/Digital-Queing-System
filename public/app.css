@@ -1173,6 +1173,43 @@ dialog .confirmation-reason { margin-top: -8px; margin-bottom: 20px; padding: 10
     }
 }
 
+.next-call-card.is-capacity-full {
+    border-color: #e6bfc4;
+    background: #fdf7f7;
+}
+
+.next-call-card .section-copy + .section-copy {
+    margin-top: 6px;
+}
+
+.next-call-card form:not([aria-busy="true"]) .button:disabled {
+    cursor: not-allowed;
+}
+
+.capacity-status {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+    margin-top: 6px;
+    font-size: 13px;
+}
+
+.capacity-status.is-full {
+    color: #8f3038;
+    font-weight: 650;
+}
+
+.capacity-badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 20px;
+    background: #fdebed;
+    color: #8f3038;
+    font-size: 11px;
+    font-weight: 700;
+}
+
 @media (max-width: 600px) {
     .next-call-card {
         padding: 12px 14px;

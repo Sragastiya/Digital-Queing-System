@@ -58,6 +58,20 @@
             </form>
         </details>
     @endif
+    @if($queueType === \App\Enums\QueueType::Takeaway && ($takeawayCapacity['available'] ?? false))
+        <details class="settings-panel" @if($errors->has('takeaway_processing_capacity')) open @endif>
+            <summary>Kapasitas layanan · Bawa Pulang</summary>
+            <p class="muted" id="takeaway-capacity-help">Mengatur batas maksimum tiket Bawa Pulang yang dapat berstatus Dipanggil atau Hadir secara bersamaan agar sesuai dengan kapasitas dapur atau kasir. Setiap panggilan memakai 1 slot kapasitas, dan slot kembali kosong saat tiket diselesaikan, dilewati, atau dibatalkan. Kosongkan isian untuk menonaktifkan batas (contoh opsional: 3).</p>
+            <form method="post" action="{{ route('staff.settings.capacity') }}">
+                @csrf
+                <input type="hidden" name="queue_type" value="{{ $queueType->value }}">
+                <label for="takeaway_processing_capacity">Maksimum pesanan diproses bersamaan (opsional)</label>
+                <input id="takeaway_processing_capacity" name="takeaway_processing_capacity" type="number" min="1" max="2147483647" value="{{ old('takeaway_processing_capacity', $takeawayCapacity['limit']) }}" aria-describedby="takeaway-capacity-help{{ $errors->has('takeaway_processing_capacity') ? ' takeaway-capacity-error' : '' }}" @error('takeaway_processing_capacity') aria-invalid="true" @enderror>
+                @error('takeaway_processing_capacity')<p class="field-error" id="takeaway-capacity-error">{{ $message }}</p>@enderror
+                <button class="button" data-loading-label="Menyimpan…">Simpan kapasitas</button>
+            </form>
+        </details>
+    @endif
     @if($settings->seedAvailable(\App\Enums\QueueType::DineIn) && $settings->seedAvailable(\App\Enums\QueueType::Takeaway))
         <details class="settings-panel" @if($errors->has('dine_in_seed_minutes') || $errors->has('takeaway_seed_minutes')) open @endif>
             <summary>Pengaturan perkiraan tunggu</summary>

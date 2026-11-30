@@ -3,6 +3,15 @@
     $operationMode = $settings->operationMode();
     $isPaused = $operationMode->value === 'paused';
     $callsBlocked = $operationMode->value !== 'open';
+    $isTakeaway = $queueType === \App\Enums\QueueType::Takeaway;
+    $showTakeawayCapacity = $isTakeaway && ($takeawayCapacity['available'] ?? false) && $takeawayCapacity['limit'] !== null;
+    $takeawayCapacityFull = $showTakeawayCapacity && ($takeawayCapacity['full'] ?? false);
+    $hasNextCallNote = $callsBlocked || $takeawayCapacityFull || ($nextWaiting && $queueType === \App\Enums\QueueType::DineIn);
+    $nextCallDescribedBy = trim(
+        'next-waiting'
+        .($showTakeawayCapacity ? ' takeaway-capacity-status' : '')
+        .($hasNextCallNote ? ' next-call-note' : '')
+    );
     $boardTime = now();
     [$overdueTickets, $otherPendingTickets] = $pending->partition(fn ($ticket) => !$callsBlocked && $ticket->arrivalWindowExpired($boardTime));
 @endphp
@@ -26,7 +35,7 @@
     </p>
 </div>
 
-<section class="next-call-card" aria-labelledby="next-call-title">
+<section class="next-call-card{{ $takeawayCapacityFull && !$callsBlocked ? ' is-capacity-full' : '' }}" aria-labelledby="next-call-title">
     <div>
         <h2 id="next-call-title">Panggilan berikutnya · {{ $queueType->label() }}</h2>
         @if($nextWaiting)
@@ -34,8 +43,18 @@
         @else
             <p class="section-copy muted" id="next-waiting">Tidak ada pelanggan yang menunggu untuk dipanggil.</p>
         @endif
+        @if($showTakeawayCapacity)
+            <p class="section-copy capacity-status{{ $takeawayCapacityFull ? ' is-full' : ' muted' }}" id="takeaway-capacity-status">
+                <span>Sedang diproses: {{ $takeawayCapacity['processing_count'] }} dari kapasitas {{ $takeawayCapacity['limit'] }} pesanan</span>
+                @if($takeawayCapacityFull)
+                    <span class="capacity-badge">Penuh</span>
+                @endif
+            </p>
+        @endif
         @if($callsBlocked)
             <p class="section-copy muted" id="next-call-note">Panggilan tidak tersedia saat layanan {{ $isPaused ? 'dijeda' : 'ditutup' }}. <a href="#operations-title">Lihat kontrol layanan</a></p>
+        @elseif($takeawayCapacityFull)
+            <p class="section-copy danger-text" id="next-call-note">Kapasitas layanan Bawa Pulang sedang penuh. Selesaikan atau lewati tiket aktif terlebih dahulu sebelum memanggil berikutnya.</p>
         @elseif($nextWaiting && $queueType === \App\Enums\QueueType::DineIn)
             <p class="section-copy muted" id="next-call-note">Pastikan tersedia meja yang muat untuk rombongan ini sebelum memanggil.</p>
         @endif
@@ -47,7 +66,7 @@
         @if($nextWaiting)
             <input type="hidden" name="expected_ticket_id" value="{{ $nextWaiting->id }}">
         @endif
-        <button class="button" data-loading-label="Memanggil…" aria-describedby="next-waiting{{ $callsBlocked || ($nextWaiting && $queueType === \App\Enums\QueueType::DineIn) ? ' next-call-note' : '' }}" @disabled(!$nextWaiting || $callsBlocked)>Panggil {{ $queueType->label() }}</button>
+        <button class="button" data-loading-label="Memanggil…" aria-describedby="{{ $nextCallDescribedBy }}" @disabled(!$nextWaiting || $callsBlocked || $takeawayCapacityFull)>Panggil {{ $queueType->label() }}</button>
     </form>
 </section>
 

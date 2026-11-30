@@ -192,4 +192,99 @@ class TakeawayCapacityTest extends TestCase
             Schema::clearResolvedInstance('db.schema');
         }
     }
+
+    public function test_staff_dashboard_displays_takeaway_capacity_controls_indicator_and_disabled_call_state(): void
+    {
+        $staff = User::factory()->create();
+        $queue = app(QueueService::class);
+        $d1 = $this->issue(QueueType::DineIn, 'Dine 1');
+        $t1 = $this->issue(QueueType::Takeaway, 'Take 1');
+        $t2 = $this->issue(QueueType::Takeaway, 'Take 2');
+        $t3 = $this->issue(QueueType::Takeaway, 'Take 3');
+
+        $this->actingAs($staff);
+
+        // Dine-in tab hides Takeaway capacity panel and indicator.
+        $this->get('/staf?queue_type=dine_in')->assertOk()
+            ->assertDontSee('Kapasitas layanan · Bawa Pulang')
+            ->assertDontSee('takeaway_processing_capacity')
+            ->assertDontSee('Sedang diproses:');
+
+        // Takeaway tab with unset limit shows collapsed settings panel and no usage counter yet.
+        $unsetResponse = $this->get('/staf?queue_type=takeaway')->assertOk()
+            ->assertSee('Kapasitas layanan · Bawa Pulang')
+            ->assertSee('action="'.route('staff.settings.capacity').'"', false)
+            ->assertSee('name="takeaway_processing_capacity"', false)
+            ->assertSee('aria-describedby="takeaway-capacity-help"', false)
+            ->assertSee('data-loading-label="Menyimpan…"', false)
+            ->assertDontSee('id="takeaway-capacity-status"', false)
+            ->assertDontSee('Sedang diproses:');
+        $this->assertDoesNotMatchRegularExpression('/<details class="settings-panel"\s+open\s*>\s*<summary>Kapasitas layanan/', $unsetResponse->getContent());
+        $this->assertMatchesRegularExpression('/<button[^>]*aria-describedby="next-waiting"[^>]*>Panggil Bawa Pulang<\/button>/', $unsetResponse->getContent());
+        $this->assertDoesNotMatchRegularExpression('/<button[^>]*disabled[^>]*>Panggil Bawa Pulang<\/button>/', $unsetResponse->getContent());
+
+        // Set limit = 2 and call 1 ticket -> shows 1/2 usage, button stays enabled.
+        $queue->updateTakeawayProcessingCapacity(2);
+        $queue->callNext((string) Str::uuid(), $staff->id, QueueType::Takeaway, $t1->id);
+
+        $partialResponse = $this->get('/staf?queue_type=takeaway')->assertOk()
+            ->assertSee('Sedang diproses: 1 dari kapasitas 2 pesanan')
+            ->assertSee('value="2"', false)
+            ->assertDontSee('Kapasitas layanan Bawa Pulang sedang penuh.');
+        $this->assertMatchesRegularExpression('/<button[^>]*aria-describedby="next-waiting takeaway-capacity-status"[^>]*>Panggil Bawa Pulang<\/button>/', $partialResponse->getContent());
+        $this->assertDoesNotMatchRegularExpression('/<button[^>]*disabled[^>]*>Panggil Bawa Pulang<\/button>/', $partialResponse->getContent());
+
+        // Call 2nd ticket and mark 1st as Arrived -> 2/2 full: button disabled, helper note shown, Dine-in unaffected.
+        $queue->callNext((string) Str::uuid(), $staff->id, QueueType::Takeaway, $t2->id);
+        $queue->transition($t1->fresh(), 'arrive', (string) Str::uuid(), $staff->id);
+
+        $fullResponse = $this->get('/staf?queue_type=takeaway')->assertOk()
+            ->assertSee('Sedang diproses: 2 dari kapasitas 2 pesanan')
+            ->assertSee('Kapasitas layanan Bawa Pulang sedang penuh. Selesaikan atau lewati tiket aktif terlebih dahulu sebelum memanggil berikutnya.')
+            ->assertSee('class="next-call-card is-capacity-full"', false);
+        $this->assertMatchesRegularExpression(
+            '/<button[^>]*aria-describedby="next-waiting takeaway-capacity-status next-call-note"[^>]*disabled[^>]*>Panggil Bawa Pulang<\/button>/',
+            $fullResponse->getContent()
+        );
+
+        // Polling endpoint renders the same disabled state and capacity indicator.
+        $pollHtml = $this->get('/staf/status?queue_type=takeaway')->assertOk()->json('html');
+        $this->assertStringContainsString('Sedang diproses: 2 dari kapasitas 2 pesanan', $pollHtml);
+        $this->assertStringContainsString('Kapasitas layanan Bawa Pulang sedang penuh.', $pollHtml);
+        $this->assertMatchesRegularExpression('/<button[^>]*disabled[^>]*>Panggil Bawa Pulang<\/button>/', $pollHtml);
+
+        // Dine-in tab remains unaffected even while Takeaway capacity is full.
+        $dineInWhileFull = $this->get('/staf?queue_type=dine_in')->assertOk()
+            ->assertDontSee('Sedang diproses:')
+            ->assertDontSee('Kapasitas layanan Bawa Pulang sedang penuh.');
+        $this->assertDoesNotMatchRegularExpression('/<button[^>]*disabled[^>]*>Panggil Makan di Tempat<\/button>/', $dineInWhileFull->getContent());
+
+        // Completing t1 frees a slot -> button re-enables and full note clears.
+        $queue->transition($t1->fresh(), 'complete', (string) Str::uuid(), $staff->id);
+        $afterFreeHtml = $this->get('/staf/status?queue_type=takeaway')->assertOk()->json('html');
+        $this->assertStringContainsString('Sedang diproses: 1 dari kapasitas 2 pesanan', $afterFreeHtml);
+        $this->assertStringNotContainsString('Kapasitas layanan Bawa Pulang sedang penuh.', $afterFreeHtml);
+        $this->assertDoesNotMatchRegularExpression('/<button[^>]*disabled[^>]*>Panggil Bawa Pulang<\/button>/', $afterFreeHtml);
+
+        // Submitting an invalid capacity auto-opens the settings panel with aria-invalid and error text.
+        $this->from('/staf?queue_type=takeaway')
+            ->followingRedirects()
+            ->post(route('staff.settings.capacity'), [
+                'queue_type' => 'takeaway',
+                'takeaway_processing_capacity' => 0,
+            ])
+            ->assertOk()
+            ->assertSee('id="takeaway-capacity-error"', false)
+            ->assertSee('aria-describedby="takeaway-capacity-help takeaway-capacity-error"', false)
+            ->assertSee('aria-invalid="true"', false)
+            ->assertSee('Kapasitas layanan minimal 1 pesanan.');
+
+        $errorHtml = $this->from('/staf?queue_type=takeaway')
+            ->followingRedirects()
+            ->post(route('staff.settings.capacity'), [
+                'queue_type' => 'takeaway',
+                'takeaway_processing_capacity' => 0,
+            ])->getContent();
+        $this->assertMatchesRegularExpression('/<details class="settings-panel"\s+open\s*>\s*<summary>Kapasitas layanan · Bawa Pulang<\/summary>/', $errorHtml);
+    }
 }
