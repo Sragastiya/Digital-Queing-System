@@ -94,6 +94,8 @@ Migration `2026_11_27_000001_add_active_ticket_quotas` menambahkan kuota tiket a
 
 Migration `2026_11_27_000002_add_restaurant_operations` menambahkan status operasional, jam pendaftaran, dan batas ETA. Instalasi yang sudah berjalan tetap Berjalan dengan jam dan batas baru kosong sampai staf mengaturnya.
 
+Migration `2026_11_30_000001_add_service_ticket_numbering` memisahkan counter nomor tiket per layanan (`next_dine_in_number` untuk `M-…` dan `next_takeaway_number` untuk `B-…`) serta mengganti indeks unik `number` menjadi komposit `(queue_type, number)` sambil mempertahankan `next_number` sebagai urutan `queue_order` yang monoton. Rollback ditolak apabila kedua layanan sudah memiliki angka tiket yang sama.
+
 ## Verifikasi
 
 Bagian ini untuk pengembangan dan pengujian, bukan langkah wajib setiap kali menjalankan aplikasi. Siapkan database pengujian terpisah, salin konfigurasi `.env` menjadi `.env.testing`, lalu sesuaikan `APP_ENV=testing`, `DB_DATABASE`, dan kredensialnya. Nama database pengujian harus berakhiran `_testing`. Pengujian menggunakan `RefreshDatabase`; jangan mengarahkannya ke database operasional.
@@ -110,7 +112,7 @@ Hasil pemeriksaan dan batas verifikasinya dicatat dalam [docs/verification.md](d
 
 ## Alur dan aturan antrean
 
-Jenis layanan, nama pelanggan, dan jumlah orang wajib diisi; nomor telepon bersifat opsional. Pelanggan menyimpan tautan pribadi menuju tiket antreannya. Halaman tiket hanya menghitung posisi, perkiraan, dan panggilan pada layanan tiket tersebut. Staf memilih tab layanan, lalu memanggil menurut urutan antrean saat ini: urutan masuk, dengan penyesuaian jika pelanggan memberi giliran. Panggilan pada satu antrean tidak memajukan antrean lainnya.
+Jenis layanan, nama pelanggan, dan jumlah orang wajib diisi; nomor telepon bersifat opsional. Pada formulir pelanggan, jumlah orang dibatasi 1 sampai 10 (rombongan lebih dari 10 orang diminta menghubungi staf); staf tetap dapat mendaftarkan rombongan lebih dari 10 orang melalui halaman tambah antrean staf. Pelanggan menyimpan tautan pribadi menuju tiket antreannya. Halaman tiket hanya menghitung posisi, perkiraan, dan panggilan pada layanan tiket tersebut. Staf memilih tab layanan, lalu memanggil menurut urutan antrean saat ini: urutan masuk, dengan penyesuaian jika pelanggan memberi giliran. Panggilan pada satu antrean tidak memajukan antrean lainnya.
 
 Kedua layanan mempertahankan tahap Menunggu → Dipanggil → Hadir → Selesai. Staf mengonfirmasi kedatangan sebelum menyelesaikan tiket. Pada Makan di Tempat, selesai berarti sudah diarahkan ke meja; Bawa Pulang menampilkan konfirmasi penyelesaian layanan oleh staf tanpa menambah tahap pemesanan/penyiapan baru. Beberapa pelanggan tetap dapat dipanggil dan menunggu kedatangan secara bersamaan.
 
@@ -120,7 +122,7 @@ Untuk membatasi pendaftaran, pilih tab layanan dan buka **Kuota pendaftaran**. K
 
 Atur jam buka pendaftaran, jam tutup, dan batas 30–60 menit sebelum tutup pada pengaturan operasional. Jam berlaku setiap hari dalam WITA. Setelah batas, staf masih dapat melayani tiket yang ada. Dari panel operasional, **Jeda** menahan panggilan dan membekukan waktu hadir sambil menyimpan tiket. **Tutup** membatalkan tiket Menunggu dan Dipanggil dengan riwayat, sementara tiket Hadir dapat diselesaikan. Gunakan **Buka kembali** untuk menerima pendaftaran baru sesuai jam dan batas aktif.
 
-Nomor tetap memakai urutan global `A-…` tanpa reset, sehingga tiket lama tidak berubah; nomor yang diselingi layanan lain bukan posisi antrean. Konvensi nomor `M-…`/`B-…` pada Figma belum diterapkan sebagai aturan baru. Estimasi waktu tunggu dihitung dinamis per layanan dari selang antar-panggilan hingga 10 tiket selesai terakhir dalam 60 menit (berbobot jumlah orang di depan untuk Makan di Tempat, per tiket untuk Bawa Pulang) dan ditampilkan dalam rentang kelipatan 5 menit. Jika kurang dari 3 tiket selesai, sistem memakai nilai awal per layanan bila sudah diatur staf.
+Nomor memakai urutan independen per layanan tanpa reset tengah malam: `M-001, M-002, …` untuk Makan di Tempat dan `B-001, B-002, …` untuk Bawa Pulang. Pencarian pada dasbor staf mendukung prefiks layanan aktif (`M-…` atau `B-…`) maupun angka tanpa prefiks, tanpa mencocokkan prefiks layanan lain. Estimasi waktu tunggu dihitung dinamis per layanan dari selang antar-panggilan hingga 10 tiket selesai terakhir dalam 60 menit (berbobot jumlah orang di depan untuk Makan di Tempat, per tiket untuk Bawa Pulang) dan ditampilkan dalam rentang kelipatan 5 menit. Jika kurang dari 3 tiket selesai, sistem memakai nilai awal per layanan bila sudah diatur staf.
 
 Pembatalan atau tindakan melewati antrean mengakhiri tiket. Pelanggan yang kembali harus mengambil nomor baru.
 

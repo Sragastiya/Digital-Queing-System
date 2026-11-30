@@ -1,5 +1,15 @@
 # Spesifikasi dan catatan keputusan
 
+## Batas jumlah orang dan penomoran M/B per layanan (F2) — 30 November 2026
+
+Pengguna menyetujui D10 untuk melengkapi F2 (S-PROP-REV §6.2.1 dan §6.2.2):
+
+- **Batas jumlah orang pelanggan (`1–10`):** pendaftaran mandiri di `/antrean` membatasi `party_size` antara `1` dan `10` untuk kedua layanan (Makan di Tempat dan Bawa Pulang). Input di atas 10 ditolak dengan pesan dwibahasa (ID/EN) yang meminta pelanggan menghubungi staf secara langsung; formulir pelanggan juga menampilkan batas stepper `max="10"` dan teks panduan.
+- **Penambahan manual oleh staf:** rute `/staf/tambah` tetap mengizinkan `party_size` hingga batas penyimpanan (`65535`) agar staf dapat mendaftarkan rombongan lebih dari 10 orang yang menghubungi staf.
+- **Penomoran independen `M-001` / `B-001`:** setiap layanan memiliki counter masing-masing (`next_dine_in_number` dan `next_takeaway_number`) tanpa reset tengah malam, menghasilkan `M-001, M-002, …` untuk Makan di Tempat dan `B-001, B-002, …` untuk Bawa Pulang. Karena ini masih tahap prototipe tanpa database operasional produksi, penomoran lama `A-…` tidak dipertahankan. Kolom `next_number` tetap berfungsi sebagai urutan `queue_order` yang monoton lintas layanan untuk menjaga urutan FIFO dan beri giliran.
+- **Pencarian staf sadar-prefiks:** pencarian nomor pada dasbor staf hanya mencocokkan prefiks yang sesuai dengan tab layanan aktif (`M-…` pada Makan di Tempat, `B-…` pada Bawa Pulang) atau angka tanpa prefiks, sehingga `M-001` pada tab Bawa Pulang tidak keliru mencocokkan `B-001`.
+- **Migration:** `2026_11_30_000001_add_service_ticket_numbering` menambahkan `next_dine_in_number` dan `next_takeaway_number` pada `queue_settings`, mengganti indeks unik `number` menjadi `(queue_type, number)`, dan menolak rollback bila kedua layanan sudah memiliki angka tiket yang sama. Validasi kebijakan batas 10 orang bersama pihak restoran tetap terbuka pada U06.
+
 ## Status operasional restoran dan batas pendaftaran — 27 November 2026
 
 D09 mempertahankan FIFO untuk Makan di Tempat. Jika rombongan terdepan belum muat, staf menunggu meja yang sesuai. Kapasitas penyiapan Bawa Pulang masih menunggu definisi slot dan arti opsi gabung/pisah.

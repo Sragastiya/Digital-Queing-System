@@ -48,11 +48,16 @@ class QueueService
     private function createTicket(QueueSetting $settings, array $data, string $token, QueueType $queueType): QueueTicket
     {
         $this->admissions->requireSpace($settings, $queueType);
-        $ticket = QueueTicket::create(['number' => $settings->next_number, 'queue_order' => $settings->next_number,
+        $serviceNumbering = $settings->serviceNumberingAvailable($queueType);
+        $number = $serviceNumbering ? $settings->nextNumberFor($queueType) : $settings->next_number;
+        $ticket = QueueTicket::create(['number' => $number, 'queue_order' => $settings->next_number,
             'queue_type' => $queueType, 'access_token_hash' => hash('sha256', $token),
             'customer_name' => $data['customer_name'], 'party_size' => $data['party_size'], 'phone' => $data['phone'] ?? null,
             'status' => TicketStatus::Waiting, 'joined_at' => now()]);
         $settings->increment('next_number');
+        if ($serviceNumbering) {
+            $settings->increment(QueueSetting::nextNumberAttribute($queueType));
+        }
 
         return $ticket;
     }

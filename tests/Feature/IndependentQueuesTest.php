@@ -41,7 +41,7 @@ class IndependentQueuesTest extends TestCase
         }
     }
 
-    public function test_types_bind_tickets_and_history_without_resetting_global_numbers(): void
+    public function test_types_bind_tickets_and_history_with_independent_per_service_numbers(): void
     {
         [$dineIn] = $this->issue(QueueType::DineIn);
         [$takeaway] = $this->issue(QueueType::Takeaway);
@@ -49,11 +49,15 @@ class IndependentQueuesTest extends TestCase
 
         $this->assertSame(QueueType::DineIn, $dineIn->queue_type);
         $this->assertSame(QueueType::Takeaway, $takeaway->queue_type);
-        $this->assertSame($dineIn->number + 1, $takeaway->number);
-        $this->assertSame($takeaway->number + 1, $nextDineIn->number);
-        $this->assertSame('A-001', $dineIn->displayNumber());
-        $this->assertSame('A-002', $takeaway->displayNumber());
+        $this->assertSame(1, $dineIn->number);
+        $this->assertSame(1, $takeaway->number);
+        $this->assertSame(2, $nextDineIn->number);
+        $this->assertSame('M-001', $dineIn->displayNumber());
+        $this->assertSame('B-001', $takeaway->displayNumber());
+        $this->assertSame('M-002', $nextDineIn->displayNumber());
         $this->assertSame(4, QueueSetting::findOrFail(1)->next_number);
+        $this->assertSame(3, QueueSetting::findOrFail(1)->next_dine_in_number);
+        $this->assertSame(2, QueueSetting::findOrFail(1)->next_takeaway_number);
         $this->assertSame(1, QueueSetting::count());
         $this->assertSame(QueueType::DineIn, $dineIn->events()->firstOrFail()->queue_type);
         $this->assertSame(QueueType::Takeaway, $takeaway->events()->firstOrFail()->queue_type);
@@ -289,7 +293,7 @@ class IndependentQueuesTest extends TestCase
             $migration->up();
 
             $ticket = QueueTicket::findOrFail($ticketId);
-            $this->assertSame('A-042', $ticket->displayNumber());
+            $this->assertSame('M-042', $ticket->displayNumber());
             $this->assertSame($hash, $ticket->access_token_hash);
             $this->assertSame(QueueType::DineIn, $ticket->queue_type);
             $this->assertSame(TicketStatus::Waiting, $ticket->status);
@@ -302,7 +306,7 @@ class IndependentQueuesTest extends TestCase
 
             (require database_path('migrations/2026_11_18_000001_add_customer_queue_options.php'))->up();
             [$newTicket] = $this->issue(QueueType::Takeaway);
-            $this->assertSame('A-057', $newTicket->displayNumber());
+            $this->assertSame('B-057', $newTicket->displayNumber());
             $this->assertSame(QueueType::Takeaway, $newTicket->queue_type);
             $this->assertSame(58, QueueSetting::findOrFail(1)->next_number);
             $this->assertSame(1, QueueSetting::count());

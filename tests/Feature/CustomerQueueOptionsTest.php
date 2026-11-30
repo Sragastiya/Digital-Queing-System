@@ -152,7 +152,7 @@ class CustomerQueueOptionsTest extends TestCase
         $this->assertSame(3, QueueTicket::count());
     }
 
-    public function test_switch_service_issues_a_new_global_number_at_destination_tail_in_both_directions(): void
+    public function test_switch_service_issues_a_new_destination_number_at_destination_tail_in_both_directions(): void
     {
         $queue = app(QueueService::class);
         foreach (QueueType::cases() as $origin) {
@@ -164,14 +164,18 @@ class CustomerQueueOptionsTest extends TestCase
             $sourceNumber = $source->number;
             $sourceHash = $source->access_token_hash;
             $sourceJoined = $source->joined_at;
-            $nextNumber = QueueSetting::findOrFail(1)->next_number;
+            $settingsBefore = QueueSetting::findOrFail(1);
+            $nextOrder = $settingsBefore->next_number;
+            $nextDestinationNumber = $settingsBefore->nextNumberFor($destination);
             $operation = (string) Str::uuid();
 
             $result = $queue->switchService($source, $token, $destination, $operation);
 
             $replacement = $result['ticket'];
             $this->assertNotSame($source->id, $replacement->id);
-            $this->assertSame($nextNumber, $replacement->number);
+            $this->assertSame($nextDestinationNumber, $replacement->number);
+            $this->assertSame($nextOrder, $replacement->queue_order);
+            $this->assertStringStartsWith($destination->prefix().'-', $replacement->displayNumber());
             $this->assertSame($destination, $replacement->queue_type);
             $this->assertSame(TicketStatus::Waiting, $replacement->status);
             $this->assertSame($source->customer_name, $replacement->customer_name);
@@ -192,7 +196,8 @@ class CustomerQueueOptionsTest extends TestCase
             $this->assertNotNull($source->fresh()->cancelled_at);
             $this->assertSame([...$destinationBefore, $replacement->id], $this->waitingIds($destination));
             $this->assertContains($originFollower->id, $this->waitingIds($origin));
-            $this->assertSame($nextNumber + 1, QueueSetting::findOrFail(1)->next_number);
+            $this->assertSame($nextOrder + 1, QueueSetting::findOrFail(1)->next_number);
+            $this->assertSame($nextDestinationNumber + 1, QueueSetting::findOrFail(1)->nextNumberFor($destination));
             $event = QueueEvent::where('operation_id', $operation)->firstOrFail();
             $this->assertSame('switch_service', $event->action);
             $this->assertSame('service_switch', $event->reason);

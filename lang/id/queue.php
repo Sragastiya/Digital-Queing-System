@@ -101,7 +101,8 @@ return [
         'party_size' => 'Jumlah orang',
         'party_decrease' => 'Kurangi jumlah orang',
         'party_increase' => 'Tambah jumlah orang',
-        'party_help' => 'Hitung seluruh anggota rombongan, termasuk Anda.',
+        'party_help' => 'Pilih 1 sampai 10 orang (termasuk Anda). Untuk rombongan lebih dari 10 orang, silakan hubungi staf.',
+        'party_help_staff' => 'Hitung seluruh anggota rombongan, termasuk pelanggan. Rombongan lebih dari 10 orang dapat didaftarkan oleh staf.',
     ],
     'ticket' => [
         'title' => 'Antrean kamu',
@@ -209,6 +210,7 @@ return [
         'party_size_integer' => 'Jumlah orang harus berupa bilangan bulat.',
         'party_size_min' => 'Jumlah orang minimal :min.',
         'party_size_max' => 'Jumlah orang tidak boleh melebihi :max.',
+        'party_size_max_customer' => 'Untuk rombongan lebih dari 10 orang, silakan hubungi staf secara langsung.',
         'phone_string' => 'Nomor telepon harus berupa teks.',
         'phone_max' => 'Nomor telepon maksimal :max karakter.',
         'form_invalid' => 'Formulir tidak berlaku. Muat ulang halaman, lalu coba lagi.',

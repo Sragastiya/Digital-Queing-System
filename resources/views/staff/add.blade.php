@@ -8,7 +8,7 @@
         @csrf
         <h2>Data pelanggan</h2>
         @include('partials.queue-selector')
-        @include('partials.fields')
+        @include('partials.fields', ['isStaffForm' => true])
         <button class="button full join-button" data-queue-submit="Tambahkan pelanggan" data-loading-label="Menambahkan pelanggan…">Tambahkan pelanggan</button>
         <a class="form-cancel" href="{{ route('staff.index', ['queue_type' => $selectedQueueType]) }}">Batal dan kembali</a>
     </form>

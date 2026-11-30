@@ -30,7 +30,7 @@ class StaffQueueController extends Controller
         return QueueEvent::query()->where('actor', 'customer')->where('action', 'cancel')
             ->where('from_status', TicketStatus::Called->value)->where('to_status', TicketStatus::Cancelled->value)
             ->whereNotNull('queue_ticket_id')
-            ->with(['ticket:id,number', 'relatedTicket:id,number'])->latest('id')->limit(5)->get();
+            ->with(['ticket:id,number,queue_type', 'relatedTicket:id,number,queue_type'])->latest('id')->limit(5)->get();
     }
 
     private function data(Request $request): array
@@ -45,7 +45,25 @@ class StaffQueueController extends Controller
         $queueQuery = QueueTicket::where('queue_type', $queueType);
         $query = clone $queueQuery;
         if ($q = $filter['q'] ?? null) {
-            $query->where(fn ($builder) => $builder->where('customer_name', 'like', '%'.$q.'%')->orWhere('number', ltrim(str_ireplace('A-', '', $q), '0')));
+            $trimmed = trim($q);
+            $matchedNumber = null;
+            if (preg_match('/^([A-Za-z])-?0*(\d+)$/', $trimmed, $matches)) {
+                $digits = ltrim($matches[2], '0');
+                if (strtoupper($matches[1]) === $queueType->prefix() && $digits !== '' && strlen($digits) <= 18) {
+                    $matchedNumber = (int) $digits;
+                }
+            } elseif (ctype_digit($trimmed)) {
+                $digits = ltrim($trimmed, '0');
+                if ($digits !== '' && strlen($digits) <= 18) {
+                    $matchedNumber = (int) $digits;
+                }
+            }
+            $query->where(function ($builder) use ($q, $matchedNumber) {
+                $builder->where('customer_name', 'like', '%'.$q.'%');
+                if ($matchedNumber !== null) {
+                    $builder->orWhere('number', $matchedNumber);
+                }
+            });
         }
         if ($status = $filter['status'] ?? null) {
             $query->where('status', $status);
@@ -58,7 +76,7 @@ class StaffQueueController extends Controller
             'pending' => (clone $queueQuery)->withExists('deadlineExtensions')->whereIn('status', ['called', 'arrived'])->orderBy('number')->get(),
             'counts' => $counts, 'queueCounts' => $queueCounts, 'queueType' => $queueType, 'queueTypes' => QueueType::cases(),
             'settings' => $settings, 'operation' => (string) Str::uuid(),
-            'nextWaiting' => QueueTicket::waitingInCallOrder($queueType)->first(['id', 'number', 'party_size']),
+            'nextWaiting' => QueueTicket::waitingInCallOrder($queueType)->first(['id', 'number', 'queue_type', 'party_size']),
             'registrationState' => $this->admissions->status($settings, $queueType)];
     }
 

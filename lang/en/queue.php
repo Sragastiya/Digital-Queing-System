@@ -101,7 +101,8 @@ return [
         'party_size' => 'Party size',
         'party_decrease' => 'Decrease party size',
         'party_increase' => 'Increase party size',
-        'party_help' => 'Include everyone in your group, including yourself.',
+        'party_help' => 'Choose 1 to 10 guests (including yourself). For groups of more than 10, please contact staff.',
+        'party_help_staff' => 'Include everyone in the group, including the customer. Groups of more than 10 can be registered by staff.',
     ],
     'ticket' => [
         'title' => 'Your queue',
@@ -209,6 +210,7 @@ return [
         'party_size_integer' => 'Party size must be a whole number.',
         'party_size_min' => 'Party size must be at least :min.',
         'party_size_max' => 'Party size may not exceed :max.',
+        'party_size_max_customer' => 'For groups of more than 10 guests, please contact staff directly.',
         'phone_string' => 'Phone number must be text.',
         'phone_max' => 'Phone number may not exceed :max characters.',
         'form_invalid' => 'Invalid form. Reload the page and try again.',

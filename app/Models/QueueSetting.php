@@ -15,7 +15,8 @@ class QueueSetting extends Model
 
     protected function casts(): array
     {
-        return ['next_number' => 'integer', 'arrival_grace_minutes' => 'integer', 'estimate_interval_minutes' => 'integer',
+        return ['next_number' => 'integer', 'next_dine_in_number' => 'integer', 'next_takeaway_number' => 'integer',
+            'arrival_grace_minutes' => 'integer', 'estimate_interval_minutes' => 'integer',
             'dine_in_seed_minutes' => 'float', 'takeaway_seed_minutes' => 'float',
             'dine_in_active_ticket_quota' => 'integer', 'takeaway_active_ticket_quota' => 'integer',
             'near_turn_threshold' => 'integer', 'auto_call_dine_in' => 'boolean', 'auto_call_takeaway' => 'boolean',
@@ -122,5 +123,22 @@ class QueueSetting extends Model
     public function autoCallEnabled(QueueType $queueType): bool
     {
         return $this->autoCallAvailable($queueType) && (bool) $this->getAttribute(self::autoCallAttribute($queueType));
+    }
+
+    public static function nextNumberAttribute(QueueType $queueType): string
+    {
+        return 'next_'.$queueType->value.'_number';
+    }
+
+    public function serviceNumberingAvailable(QueueType $queueType): bool
+    {
+        return array_key_exists(self::nextNumberAttribute($queueType), $this->getAttributes());
+    }
+
+    public function nextNumberFor(QueueType $queueType): int
+    {
+        return $this->serviceNumberingAvailable($queueType)
+            ? (int) $this->getAttribute(self::nextNumberAttribute($queueType))
+            : (int) $this->next_number;
     }
 }

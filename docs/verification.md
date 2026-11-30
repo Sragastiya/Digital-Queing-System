@@ -1,5 +1,11 @@
 # Verifikasi dan pekerjaan lanjutan
 
+## Batas jumlah orang dan penomoran M/B per layanan (F2) — 30 November 2026
+
+- **PHPUnit (`DB_CONNECTION=sqlite DB_DATABASE=:memory: php artisan test --compact`):** **98 pengujian, 1.288 assertion** lulus. Kasus baru di `F2RegistrationNumberingTest` menguji batas `1–10` pelanggan pada kedua layanan (ID dan EN termasuk pesan hubungi staf), pendaftaran manual staf di atas 10 orang hingga batas penyimpanan (`65535`), penomoran independen `M-001`/`B-001`, pencarian staf sadar-prefiks (`M-`, `B-`, `A-`, angka), serta migration up/down terisolasi untuk `2026_11_30_000001_add_service_ticket_numbering`.
+- `php -l` pada seluruh berkas PHP yang diubah/ditambah dan `git diff --check` lulus tanpa error. `public/app.js` tidak diubah (`node` tidak tersedia pada `PATH` sesi ini).
+- **Batas verifikasi:** MySQL lokal tidak aktif saat pengujian sehingga suite MySQL (`pbl_testing`), skrip `tests/Support/concurrency.php` (`pbl_concurrency`), pemeriksaan browser desktop/mobile, serta penerapan migration pada database demo lokal belum dijalankan.
+
 ## Operasional restoran dan jam pendaftaran — 27 November 2026
 
 - **91 pengujian, 1.177 assertion** lulus masing-masing di SQLite :memory: dan MySQL pbl_testing. Pemeriksaan mencakup izin staf, jeda kedua layanan, pembekuan dan pergeseran deadline, penutupan dengan riwayat, buka kembali, jam WITA yang melintasi tengah malam, batas sebelum tutup, serta batas ETA sebelum pembulatan.

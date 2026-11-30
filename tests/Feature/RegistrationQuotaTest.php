@@ -123,7 +123,7 @@ class RegistrationQuotaTest extends TestCase
 
         $takeaway = $this->registration(QueueType::Takeaway);
         $this->post('/staf/tambah', $takeaway)->assertRedirect(route('staff.index', ['queue_type' => 'takeaway']));
-        $this->assertDatabaseHas('queue_tickets', ['queue_type' => 'takeaway', 'number' => 2]);
+        $this->assertDatabaseHas('queue_tickets', ['queue_type' => 'takeaway', 'number' => 1]);
     }
 
     public function test_full_transfer_destination_preserves_the_source_until_a_place_opens(): void
@@ -146,7 +146,7 @@ class RegistrationQuotaTest extends TestCase
         $redirect = $this->post($url, $data)->assertRedirect()->headers->get('Location');
         $this->post($url, $data)->assertRedirect($redirect);
         $this->assertSame(TicketStatus::Cancelled, $source->fresh()->status);
-        $this->assertDatabaseHas('queue_tickets', ['queue_type' => 'takeaway', 'number' => 3, 'status' => 'waiting']);
+        $this->assertDatabaseHas('queue_tickets', ['queue_type' => 'takeaway', 'number' => 2, 'status' => 'waiting']);
         $this->assertSame(1, QueueEvent::where('operation_id', $data['operation_id'])->count());
         $this->get('/antrean/status')->assertJsonPath('services.dine_in.active_count', 0)
             ->assertJsonPath('services.takeaway.active_count', 1)->assertJsonPath('services.takeaway.full', true);

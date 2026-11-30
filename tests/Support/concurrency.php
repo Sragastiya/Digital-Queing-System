@@ -48,7 +48,7 @@ if (($argv[1] ?? '') === 'worker') {
         } else {
             throw new RuntimeException('Unknown concurrency action');
         }
-        echo $ticket?->number ?? 'empty';
+        echo $ticket?->displayNumber() ?? 'empty';
     } catch (ValidationException) {
         echo 'rejected';
     }
@@ -88,10 +88,12 @@ if (count(array_unique($joins)) !== 10 || QueueTicket::count() !== 10) {
     throw new RuntimeException('Duplicate registration numbers');
 }
 $operation = (string) Str::uuid();
-$dineNumbers = QueueTicket::where('queue_type', 'dine_in')->orderBy('number')->pluck('number')->map(fn ($number) => (string) $number)->all();
-$takeNumbers = QueueTicket::where('queue_type', 'takeaway')->orderBy('number')->pluck('number')->map(fn ($number) => (string) $number)->all();
-if (count($dineNumbers) !== 5 || count($takeNumbers) !== 5) {
-    throw new RuntimeException('Registrations entered the wrong queues');
+$dineNumbers = QueueTicket::where('queue_type', 'dine_in')->orderBy('number')->get()->map->displayNumber()->all();
+$takeNumbers = QueueTicket::where('queue_type', 'takeaway')->orderBy('number')->get()->map->displayNumber()->all();
+if (count($dineNumbers) !== 5 || count($takeNumbers) !== 5
+    || $dineNumbers !== ['M-001', 'M-002', 'M-003', 'M-004', 'M-005']
+    || $takeNumbers !== ['B-001', 'B-002', 'B-003', 'B-004', 'B-005']) {
+    throw new RuntimeException('Registrations entered the wrong queues or broke per-service numbering');
 }
 $same = batch([['call', $operation, (string) $staff->id, 'takeaway'], ['call', $operation, (string) $staff->id, 'takeaway']]);
 if ($same[0] !== $same[1] || QueueTicket::where('status', 'called')->count() !== 1) {
@@ -101,7 +103,7 @@ if ($same[0] !== $takeNumbers[0] || QueueTicket::where('queue_type', 'dine_in')-
     throw new RuntimeException('Takeaway call modified the dine-in queue');
 }
 $distinct = batch([['call', (string) Str::uuid(), (string) $staff->id, 'dine_in'], ['call', (string) Str::uuid(), (string) $staff->id, 'dine_in']]);
-sort($distinct, SORT_NUMERIC);
+sort($distinct, SORT_NATURAL);
 if ($distinct !== array_slice($dineNumbers, 0, 2)) {
     throw new RuntimeException('Concurrent calls broke FIFO');
 }
@@ -183,7 +185,7 @@ foreach (QueueType::cases() as $type) {
 $before = QueueTicket::count();
 $race = batch([['switch', (string) Str::uuid(), (string) $source->id, 'takeaway', $secret], ['call', (string) Str::uuid(), (string) $staff->id, 'dine_in']]);
 if ($race[0] === 'rejected') {
-    $valid = $source->fresh()->status->value === 'called' && $race[1] === (string) $source->number && QueueTicket::count() === $before;
+    $valid = $source->fresh()->status->value === 'called' && $race[1] === $source->displayNumber() && QueueTicket::count() === $before;
 } else {
     $valid = $source->fresh()->status->value === 'cancelled' && $race[1] === 'empty' && QueueTicket::count() === $before + 1;
 }
@@ -202,8 +204,8 @@ if (in_array('rejected', $opposite, true) || count(array_unique($opposite)) !== 
     || $dine->fresh()->status->value !== 'cancelled' || $take->fresh()->status->value !== 'cancelled') {
     throw new RuntimeException('Opposite-direction transfers lost a ticket or number');
 }
-if (QueueTicket::count() !== QueueTicket::distinct()->count('queue_order') || QueueTicket::max('queue_order') !== QueueTicket::max('number')) {
-    throw new RuntimeException('Queue ordering slots were duplicated or escaped the global number range');
+if (QueueTicket::count() !== QueueTicket::distinct()->count('queue_order') || QueueTicket::max('queue_order') !== QueueTicket::count()) {
+    throw new RuntimeException('Queue ordering slots were duplicated or escaped the global order range');
 }
 echo "PASS MySQL: transfer retries; give-turn/call/registration race; transfer/cancellation and transfer/call races; distinct transfer operations; opposite-direction transfers; queue slot invariants.\n";
 
@@ -226,7 +228,7 @@ $cancelEvent = QueueEvent::where('operation_id', $cancelOperation)->firstOrFail(
 $manualEvent = QueueEvent::where('operation_id', $manualOperation)->firstOrFail();
 $calledIds = [$cancelEvent->related_ticket_id, $manualEvent->queue_ticket_id];
 sort($calledIds);
-if ($results[0] !== (string) $cancelled->number || $results[0] !== $results[1]
+if ($results[0] !== $cancelled->displayNumber() || $results[0] !== $results[1]
     || $calledIds !== [$first->id, $second->id]
     || QueueEvent::where('action', 'auto_call')->count() !== 1
     || $first->fresh()->status->value !== 'called' || $second->fresh()->status->value !== 'called'
@@ -296,7 +298,7 @@ if ($closeResult !== 'changed'
 }
 if ($created) {
     $racingTicket = $issueEvent->ticket;
-    if ($joinResult !== (string) $racingTicket->number
+    if ($joinResult !== $racingTicket->displayNumber()
         || $racingTicket->status->value !== 'cancelled'
         || $racingTicket->events()->where('action', 'close_cancel')->where('reason', 'restaurant_closed')->count() !== 1) {
         throw new RuntimeException('Registration that won the race lost its cancellation history.');

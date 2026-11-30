@@ -108,7 +108,7 @@ class TwoQueueHttpTest extends TestCase
         $html = $response->json('html');
         $this->assertStringNotContainsString('Other queue secret name', $html);
         $this->assertStringContainsString(e(route('staff.index', ['queue_type' => 'takeaway', 'q' => 'Take', 'status' => 'waiting', 'page' => 2])), $html);
-        $this->get('/staf?queue_type=takeaway&q=A-001')->assertOk()->assertDontSee('Other queue secret name')->assertSee('Tidak ada antrean yang cocok');
+        $this->get('/staf?queue_type=takeaway&q=M-001')->assertOk()->assertDontSee('Other queue secret name')->assertSee('Tidak ada antrean yang cocok');
         $this->get('/staf?queue_type=takeaway&page=2')->assertOk()->assertSee('16–16 dari 16 antrean');
         $this->get('/staf/tambah?queue_type=takeaway')->assertOk()->assertViewHas('selectedQueueType', 'takeaway');
     }

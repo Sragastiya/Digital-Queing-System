@@ -24,7 +24,7 @@ class QueueTicket extends Model
 
     public function displayNumber(): string
     {
-        return 'A-'.str_pad((string) $this->number, 3, '0', STR_PAD_LEFT);
+        return $this->queue_type->prefix().'-'.str_pad((string) $this->number, 3, '0', STR_PAD_LEFT);
     }
 
     public static function waitingInCallOrder(QueueType $queueType): Builder
