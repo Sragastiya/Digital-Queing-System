@@ -1,5 +1,11 @@
 # Verifikasi dan pekerjaan lanjutan
 
+## Alasan jeda/penutupan dan perkiraan buka kembali (F10 & F13) — 30 November 2026
+
+- **PHPUnit (`DB_CONNECTION=sqlite DB_DATABASE=:memory: php artisan test --compact`):** **106 pengujian, 1.492 assertion** lulus (termasuk uji UI F6 yang ada serta suite baru `F10AndF13ReasonsReopenTest`). Cakupan baru memeriksa validasi alasan wajib sesuai mode, penolakan alasan salah mode atau catatan >160 karakter, escaping HTML pada catatan tambahan, tampilan dwibahasa ID/EN pada `/` dan `/tiket/{token}` beserta JSON polling, pembersihan alasan saat dibuka kembali, perkiraan buka kembali saat kuota penuh (Makan di Tempat dan Bawa Pulang), batas ETA, kondisi laju belum tersedia, deteksi `past_cutoff`, serta migration up/down terisolasi untuk `2026_11_30_000003_add_operation_reasons`.
+- `php -l` pada seluruh berkas PHP yang diubah/ditambah dan `git diff --check` lulus.
+- **Batas verifikasi:** `node` tidak tersedia pada `PATH` sesi ini sehingga `node --check public/app.js` tidak dijalankan; MySQL lokal tidak aktif sehingga `pbl_testing`, `tests/Support/concurrency.php` (`pbl_concurrency`), serta uji visual browser desktop/mobile belum dijalankan.
+
 ## Kapasitas pemrosesan Bawa Pulang (F6 backend) — 30 November 2026
 
 - **PHPUnit (`DB_CONNECTION=sqlite DB_DATABASE=:memory: php artisan test --compact`):** **102 pengujian, 1.359 assertion** lulus. Kasus baru di `TakeawayCapacityTest` menguji hak akses & validasi `POST /staf/pengaturan/kapasitas`, default kosong (`null`), perhitungan slot `Called + Arrived`, penolakan panggilan Bawa Pulang saat penuh tanpa mencatat event, replay panggilan sah, isolasi Makan di Tempat, pembebasan slot pada `complete`/`skip`/`cancel`, penahanan & pengaktifan panggilan otomatis D05 sesuai kapasitas, payload view/`/staf/status`, serta migration up/down terisolasi untuk `2026_11_30_000002_add_takeaway_processing_capacity`.

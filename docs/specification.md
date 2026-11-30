@@ -1,5 +1,16 @@
 # Spesifikasi dan catatan keputusan
 
+## Alasan jeda/penutupan dan perkiraan buka kembali saat Penuh (F10 & F13) — 30 November 2026
+
+Pengguna menyetujui D12 untuk melengkapi F10 dan F13 (S-PROP-REV §6.2.6 dan Alur #10):
+
+- **Alasan jeda dan penutupan (`F10`):** saat staf memilih **Jeda** atau **Tutup** di panel operasional (`POST /staf/operasional/status`), sistem mewajibkan pilihan alasan preset sesuai mode (`QueueOperationReason`: penyiapan dapur/stok, gangguan singkat, istirahat staf, atau lainnya untuk jeda; jam tutup, stok habis, gangguan berat, atau lainnya untuk tutup) dengan label dwibahasa ID/EN, ditambah catatan tambahan opsional (`max 160` karakter). Alasan dan catatan tampil di dasbor staf, halaman pendaftaran (`/` dan `/antrean/status`), serta halaman tiket (`/tiket/{token}` dan `/tiket/{token}/status`), lalu otomatis dibersihkan saat layanan dibuka kembali ke `open`.
+- **Perkiraan buka kembali saat Penuh (`F13`):** saat layanan berstatus `full` (kuota tiket aktif) atau `eta_limit` (batas perkiraan tunggu), `WaitEstimateService::reopenEstimate()` menghitung perkiraan buka kembali secara dinamis dari laju EWMA / nilai awal yang sudah ada:
+  - **Kuota penuh:** menghitung `slotsToClear = active_count - quota + 1` (Bawa Pulang: `slotsToClear × t_TA`; Makan di Tempat: jumlah `party_size` dari `slotsToClear` tiket aktif terdepan dengan prioritas `Arrived → Called → Waiting` dikali `w_DI`).
+  - **Batas ETA terlampaui:** menggunakan `max(1, projected - max_eta_minutes)`.
+  - Ditampilkan sebagai rentang kelipatan 5 menit beserta perkiraan jam WITA (`wita_window`). Jika laju/nilai awal belum tersedia, sistem menampilkan `Belum dapat diperkirakan` tanpa mengarang angka; jika perkiraan jatuh pada atau setelah batas tutup harian, sistem menandai `past_cutoff` dan menampilkan pemberitahuan terkait.
+- **Migration:** `2026_11_30_000003_add_operation_reasons` menambahkan `operation_reason` dan `operation_note` (nullable) pada `queue_settings`.
+
 ## Kapasitas pemrosesan Bawa Pulang (F6 backend) — 30 November 2026
 
 Pengguna menyetujui D11 untuk melengkapi backend F6 (S-PROP-REV §6.2.1), sementara antarmuka dasbor dikerjakan terpisah pada sesi UI/UX:

@@ -75,6 +75,94 @@ class WaitEstimateService
         return $load * $rate;
     }
 
+    public function reopenEstimate(QueueType $queueType, QueueSetting $settings, string $status, int $activeCount): ?array
+    {
+        if (! in_array($status, ['full', 'eta_limit'], true)) {
+            return null;
+        }
+
+        [$rate, $source] = $this->rateFor($queueType, $settings);
+        if ($rate === null) {
+            return [
+                'minutes' => null,
+                'min_minutes' => null,
+                'max_minutes' => null,
+                'label' => __('queue.admission.reopen_unavailable'),
+                'summary' => __('queue.admission.reopen_prefix', ['estimate' => __('queue.admission.reopen_unavailable')]),
+                'reopen_at_min' => null,
+                'reopen_at_max' => null,
+                'wita_window' => null,
+                'past_cutoff' => false,
+                'source' => null,
+            ];
+        }
+
+        if ($status === 'full') {
+            $quota = $settings->activeTicketQuota($queueType);
+            $slotsToClear = max(1, $activeCount - ($quota ?? $activeCount) + 1);
+            if ($queueType === QueueType::Takeaway) {
+                $rawMinutes = $slotsToClear * $rate;
+            } else {
+                $oldestPeople = QueueTicket::where('queue_type', QueueType::DineIn->value)
+                    ->whereIn('status', [TicketStatus::Arrived, TicketStatus::Called, TicketStatus::Waiting])
+                    ->orderByRaw("CASE status WHEN 'arrived' THEN 0 WHEN 'called' THEN 1 ELSE 2 END")
+                    ->orderBy('queue_order')
+                    ->orderBy('number')
+                    ->limit($slotsToClear)
+                    ->pluck('party_size')
+                    ->sum();
+                $rawMinutes = max(1, (int) $oldestPeople) * $rate;
+            }
+        } else {
+            $limit = $settings->etaLimitMinutesFor($queueType) ?? 0;
+            $projected = $this->projectedMinutesForNextApplicant($queueType, $settings) ?? 0.0;
+            $rawMinutes = max(1.0, $projected - $limit);
+        }
+
+        $formatted = $this->formatEstimate($rawMinutes);
+        $minMinutes = $formatted['min'] ?? 0;
+        $maxMinutes = $formatted['max'] ?? 5;
+        $nowWita = now()->toImmutable()->setTimezone('Asia/Makassar');
+        $pastCutoff = $settings->operationsAvailable()
+            && $settings->registration_opens_at !== null
+            && $settings->scheduledAdmissionStatus($nowWita->addMinutes($minMinutes)) !== 'open';
+
+        if ($pastCutoff) {
+            return [
+                'minutes' => $formatted['minutes'],
+                'min_minutes' => $minMinutes,
+                'max_minutes' => $maxMinutes,
+                'label' => __('queue.admission.reopen_past_cutoff'),
+                'summary' => __('queue.admission.reopen_past_cutoff'),
+                'reopen_at_min' => null,
+                'reopen_at_max' => null,
+                'wita_window' => null,
+                'past_cutoff' => true,
+                'source' => $source,
+            ];
+        }
+
+        $atMin = $nowWita->addMinutes($minMinutes);
+        $atMax = $nowWita->addMinutes($maxMinutes);
+        $witaWindow = $atMin->format('H.i') === $atMax->format('H.i')
+            ? $atMax->format('H.i').' WITA'
+            : $atMin->format('H.i').'–'.$atMax->format('H.i').' WITA';
+        $label = self::formatRange($minMinutes, $maxMinutes);
+
+        return [
+            'minutes' => $formatted['minutes'],
+            'min_minutes' => $minMinutes,
+            'max_minutes' => $maxMinutes,
+            'label' => $label,
+            'summary' => __('queue.admission.reopen_with_window', ['estimate' => $label, 'window' => $witaWindow]),
+            'reopen_at_min' => $atMin->toIso8601String(),
+            'reopen_at_max' => $atMax->toIso8601String(),
+            'wita_window' => $witaWindow,
+            'past_cutoff' => false,
+            'source' => $source,
+        ];
+    }
+
     public static function formatRange(?int $min, ?int $max, bool $short = false): string
     {
         if ($min === null || $max === null) {

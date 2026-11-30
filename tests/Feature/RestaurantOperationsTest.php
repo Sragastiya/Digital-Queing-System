@@ -79,7 +79,7 @@ class RestaurantOperationsTest extends TestCase
         $this->getJson($followerUrl.'/status')->assertJsonPath('snapshot.estimate_minutes', 6);
 
         $this->travelTo($pauseTime);
-        $this->actingAs($staff)->post(self::MODE_URL, ['mode' => 'paused', 'version' => 0])->assertRedirect();
+        $this->actingAs($staff)->post(self::MODE_URL, ['mode' => 'paused', 'version' => 0, 'reason' => 'short_disruption'])->assertRedirect();
         $this->getJson('/antrean/status')->assertOk()
             ->assertJsonPath('services.dine_in.status', 'paused')->assertJsonPath('services.dine_in.blocked', true)
             ->assertJsonPath('services.takeaway.status', 'paused')->assertJsonPath('services.takeaway.blocked', true);
@@ -159,7 +159,7 @@ class RestaurantOperationsTest extends TestCase
         $queue->callNext((string) Str::uuid(), $staff->id, $takeaway);
         $queue->transition($existingCancelled, 'cancel', (string) Str::uuid(), null, 'other');
 
-        $close = ['mode' => 'closed', 'version' => 0];
+        $close = ['mode' => 'closed', 'version' => 0, 'reason' => 'closing_time'];
         $this->post(self::MODE_URL, $close)->assertRedirect(route('login'));
         $this->actingAs($staff)->post(self::MODE_URL, $close)->assertRedirect();
         $this->postJson(self::MODE_URL, $close)->assertUnprocessable();

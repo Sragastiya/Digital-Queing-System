@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\CustomerCancellationReason;
 use App\Enums\QueueOperationMode;
+use App\Enums\QueueOperationReason;
 use App\Enums\TicketStatus;
 use App\Enums\QueueType;
 use App\Enums\StaffCancellationReason;
@@ -175,9 +176,9 @@ class QueueService
         }
     }
 
-    public function changeOperationMode(QueueOperationMode $mode, int $version, int $staff): void
+    public function changeOperationMode(QueueOperationMode $mode, int $version, int $staff, ?string $reason = null, ?string $note = null): void
     {
-        DB::transaction(function () use ($mode, $version, $staff) {
+        DB::transaction(function () use ($mode, $version, $staff, $reason, $note) {
             $settings = $this->settings();
             if (! $settings->operationsAvailable()) {
                 throw ValidationException::withMessages(['mode' => 'Pengaturan operasional belum tersedia pada instalasi ini.']);
@@ -193,17 +194,34 @@ class QueueService
                 throw ValidationException::withMessages(['mode' => 'Buka kembali antrean sebelum menjeda layanan.']);
             }
 
+            $parsedReason = null;
+            $cleanNote = null;
+            if ($mode !== QueueOperationMode::Open) {
+                $parsedReason = QueueOperationReason::tryFrom((string) $reason);
+                if (! $parsedReason || ! $parsedReason->allowedFor($mode)) {
+                    throw ValidationException::withMessages(['reason' => 'Pilih alasan yang sesuai sebelum mengubah status operasional.']);
+                }
+                if (is_string($note) && trim($note) !== '') {
+                    $cleanNote = trim($note);
+                }
+            }
+
             $now = now()->toImmutable()->startOfSecond();
             if ($mode === QueueOperationMode::Closed) {
                 $this->cancelPendingForClosure($staff, $now);
             } elseif ($mode === QueueOperationMode::Open && $settings->paused_at !== null) {
                 $this->resumeArrivalDeadlines($settings->paused_at, $now);
             }
-            $settings->update([
+            $changes = [
                 'operation_mode' => $mode,
                 'operations_version' => $version + 1,
                 'paused_at' => $mode === QueueOperationMode::Paused ? $now : null,
-            ]);
+            ];
+            if ($settings->operationReasonAvailable()) {
+                $changes['operation_reason'] = $mode === QueueOperationMode::Open ? null : $parsedReason?->value;
+                $changes['operation_note'] = $mode === QueueOperationMode::Open ? null : $cleanNote;
+            }
+            $settings->update($changes);
         }, 3);
     }
 

@@ -12,7 +12,7 @@
     ];
     $currentStep = array_search($ticket->status->value, array_keys($steps), true);
 @endphp
-<div data-ticket-poll="{{ route('ticket.status', ['token' => $token]) }}" data-queue-type="{{ $ticket->queue_type->value }}" data-status="{{ $ticket->status->value }}" data-operation-mode="{{ $operationMode->value }}" data-paused-at="{{ $pausedAt?->toIso8601String() }}" data-terminal="{{ $isTerminal ? 'true' : 'false' }}">
+<div data-ticket-poll="{{ route('ticket.status', ['token' => $token]) }}" data-queue-type="{{ $ticket->queue_type->value }}" data-status="{{ $ticket->status->value }}" data-operation-mode="{{ $operationMode->value }}" data-operation-reason="{{ $operationReason?->value ?? '' }}" data-operation-note="{{ $operationNote ?? '' }}" data-paused-at="{{ $pausedAt?->toIso8601String() }}" data-terminal="{{ $isTerminal ? 'true' : 'false' }}">
     <h1>{{ $ticket->queue_type->label() }}</h1>
     <div class="refresh-row">
         <p class="refresh-state" id="refresh-state" role="status" aria-live="polite">{{ $isTerminal ? __('queue.ticket.ended') : __('queue.ticket.auto_refresh') }}</p>
@@ -28,6 +28,9 @@
             <section class="status-guidance" aria-labelledby="paused-title">
                 <h2 id="paused-title">{{ __('queue.ticket.paused_title') }}</h2>
                 <p class="muted">{{ __('queue.ticket.paused_copy') }}</p>
+                @if($operationReason || $operationNote)
+                    <p class="operation-reason-copy">@if($operationReason)<strong>{{ __('queue.ticket.operation_reason_prefix', ['reason' => $operationReason->label()]) }}</strong>@endif @if($operationNote){{ $operationNote }}@endif</p>
+                @endif
             </section>
         @else
             <section class="status-guidance" aria-labelledby="near-title">
@@ -41,6 +44,9 @@
                 <span class="eyebrow">{{ __('queue.ticket.called_paused_eyebrow') }}</span>
                 <h2>{{ __('queue.ticket.paused_title') }}</h2>
                 <p>{{ __('queue.ticket.called_paused_copy') }}</p>
+                @if($operationReason || $operationNote)
+                    <p class="operation-reason-copy">@if($operationReason)<strong>{{ __('queue.ticket.operation_reason_prefix', ['reason' => $operationReason->label()]) }}</strong>@endif @if($operationNote){{ $operationNote }}@endif</p>
+                @endif
             @else
                 <h2 data-arrival-heading>{{ $ticket->arrivalWindowExpired() ? __('queue.ticket.called_expired_heading') : __('queue.ticket.called_heading') }}</h2>
             @endif
@@ -96,6 +102,9 @@
                     <p>{{ __('queue.ticket.cancel_reason_prefix', ['reason' => ($customerReason ?? $staffReason)->label()]) }}</p>
                 @else
                     <p>{{ __('queue.cancellation_fallbacks.'.$ticket->cancellation_reason) !== 'queue.cancellation_fallbacks.'.$ticket->cancellation_reason ? __('queue.cancellation_fallbacks.'.$ticket->cancellation_reason) : __('queue.cancellation_fallbacks.default') }}</p>
+                    @if($ticket->cancellation_reason === 'restaurant_closed' && $operationMode->value === 'closed' && ($operationReason || $operationNote))
+                        <p class="operation-reason-copy">@if($operationReason)<strong>{{ __('queue.ticket.operation_reason_prefix', ['reason' => $operationReason->label()]) }}</strong>@endif @if($operationNote){{ $operationNote }}@endif</p>
+                    @endif
                 @endif
             @endif
             @if($replacement)

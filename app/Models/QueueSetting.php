@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\QueueOperationMode;
+use App\Enums\QueueOperationReason;
 use App\Enums\QueueType;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
@@ -151,5 +152,31 @@ class QueueSetting extends Model
     public function takeawayProcessingCapacity(): ?int
     {
         return $this->takeawayCapacityAvailable() ? $this->takeaway_processing_capacity : null;
+    }
+
+    public function operationReasonAvailable(): bool
+    {
+        return array_key_exists('operation_reason', $this->getAttributes())
+            && array_key_exists('operation_note', $this->getAttributes());
+    }
+
+    public function operationReason(): ?QueueOperationReason
+    {
+        if (! $this->operationReasonAvailable() || $this->operation_reason === null) {
+            return null;
+        }
+
+        return QueueOperationReason::tryFrom((string) $this->operation_reason);
+    }
+
+    public function operationNote(): ?string
+    {
+        if (! $this->operationReasonAvailable()) {
+            return null;
+        }
+
+        $note = $this->operation_note;
+
+        return is_string($note) && trim($note) !== '' ? trim($note) : null;
     }
 }

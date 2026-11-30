@@ -52,10 +52,23 @@ class QueueAdmissionService
         $status = $this->registrationStatus($settings, $type, $activeCount);
         $label = __('queue.admission.'.$status.'.label');
         $message = __('queue.admission.'.$status.'.message');
+        $isOperationalStop = in_array($status, ['paused', 'closed'], true);
+        $reason = $isOperationalStop ? $settings->operationReason() : null;
+        $note = $isOperationalStop ? $settings->operationNote() : null;
 
-        return ['active_count' => $activeCount, 'quota' => $quota,
-            'full' => in_array($status, ['full', 'eta_limit'], true), 'blocked' => $status !== 'open',
-            'status' => $status, 'label' => $label, 'message' => $message];
+        return [
+            'active_count' => $activeCount,
+            'quota' => $quota,
+            'full' => in_array($status, ['full', 'eta_limit'], true),
+            'blocked' => $status !== 'open',
+            'status' => $status,
+            'label' => $label,
+            'message' => $message,
+            'operation_reason_code' => $reason?->value,
+            'operation_reason' => $reason?->label(),
+            'operation_note' => $note,
+            'reopen_estimate' => $this->estimates->reopenEstimate($type, $settings, $status, $activeCount),
+        ];
     }
 
     private function registrationStatus(QueueSetting $settings, QueueType $type, ?int $activeCount = null): string

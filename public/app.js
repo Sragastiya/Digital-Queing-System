@@ -17,6 +17,7 @@
     const registrationPreview = registration?.querySelector('[data-queue-preview]');
     const registrationAvailability = registration?.querySelector('[data-registration-availability]');
     const registrationFeedback = registration?.querySelector('[data-registration-feedback]');
+    const registrationDetail = registration?.querySelector('[data-registration-detail]');
     const registrationAlternative = registration?.querySelector('[data-registration-alternative]');
     const registrationStates = Array.from(registration?.querySelectorAll('[data-registration-state]') ?? []);
     let pendingForm = null;
@@ -93,8 +94,21 @@
         const message = reason
             ? reason + (alternative ? t('alt_keep_input', ' Isian Anda tetap ada jika beralih layanan.') : t('alt_try_again', ' Coba lagi saat pendaftaran tersedia.'))
             : selectedState?.dataset.message || '';
+        let detail = '';
+        if (status === 'paused' || status === 'closed') {
+            const opReason = selectedState?.dataset.operationReason || '';
+            const opNote = selectedState?.dataset.operationNote || '';
+            if (opReason) detail = t('reason_prefix', 'Alasan: ') + opReason + '.';
+            if (opNote) detail = detail ? detail + ' ' + opNote : opNote;
+        } else if (status === 'full' || status === 'eta_limit') {
+            detail = selectedState?.dataset.reopenSummary || '';
+        }
         if (registrationAvailability) registrationAvailability.hidden = !message;
         if (registrationFeedback && registrationFeedback.textContent.trim() !== message) registrationFeedback.textContent = message;
+        if (registrationDetail) {
+            registrationDetail.hidden = !detail;
+            if (registrationDetail.textContent.trim() !== detail) registrationDetail.textContent = detail;
+        }
         if (registrationAlternative) {
             registrationAlternative.hidden = !alternative;
             if (alternative) {
@@ -123,6 +137,9 @@
             label.dataset.blocked = String(state.blocked);
             label.dataset.status = state.status;
             label.dataset.message = state.message;
+            label.dataset.operationReason = state.operation_reason || '';
+            label.dataset.operationNote = state.operation_note || '';
+            label.dataset.reopenSummary = state.reopen_estimate?.summary || '';
             const text = state.label.replace(/^(Pendaftaran|Registration) /, '');
             if (label.textContent !== text) label.textContent = text;
         });
@@ -234,9 +251,15 @@
             confirmButton.textContent = form.dataset.confirmLabel || t('confirm_btn_default', 'Ya, batalkan');
             confirmButton.classList.toggle('danger', form.dataset.confirmKind !== 'change');
             const reason = form.querySelector('[name="reason"]');
+            const note = form.querySelector('[name="note"]');
             const reasonCopy = document.getElementById('confirm-reason');
             reasonCopy.hidden = !reason;
-            reasonCopy.textContent = reason ? t('confirm_reason_prefix', 'Alasan: ') + reason.selectedOptions[0].textContent : '';
+            if (reason) {
+                const noteText = note && note.value.trim() ? ' — ' + note.value.trim() : '';
+                reasonCopy.textContent = t('confirm_reason_prefix', 'Alasan: ') + reason.selectedOptions[0].textContent + noteText;
+            } else {
+                reasonCopy.textContent = '';
+            }
             dialog.querySelector('[data-close-dialog]').textContent = form.classList.contains('cancel-ticket') ? t('confirm_keep_waiting', 'Tetap menunggu') : t('confirm_back', 'Kembali');
             dialog.showModal();
             return;
@@ -306,7 +329,11 @@
             }
             if (data.queue_type !== (ticket || board).dataset.queueType) throw new Error('Queue changed');
             if (ticket) {
-                if (data.status !== ticket.dataset.status || data.operation_mode !== ticket.dataset.operationMode || (data.paused_at || '') !== ticket.dataset.pausedAt) {
+                if (data.status !== ticket.dataset.status
+                    || data.operation_mode !== ticket.dataset.operationMode
+                    || (data.operation_reason_code || '') !== (ticket.dataset.operationReason || '')
+                    || (data.operation_note || '') !== (ticket.dataset.operationNote || '')
+                    || (data.paused_at || '') !== ticket.dataset.pausedAt) {
                     location.reload();
                     return;
                 }
@@ -336,12 +363,16 @@
                 }
                 const openDetails = new Set(Array.from(board.querySelectorAll('[data-detail-id][open]')).map(detail => detail.dataset.detailId));
                 const reasons = new Map(Array.from(board.querySelectorAll('select[name="reason"]')).map(select => [select.id, select.value]));
+                const notes = new Map(Array.from(board.querySelectorAll('input[name="note"]')).map(input => [input.id, input.value]));
                 board.innerHTML = data.html;
                 enableConfirmationButtons();
                 board.querySelectorAll('[data-detail-id]').forEach(detail => { detail.open = openDetails.has(detail.dataset.detailId); });
                 board.querySelectorAll('select[name="reason"]').forEach(select => {
                     const value = reasons.get(select.id);
                     if (Array.from(select.options).some(option => option.value === value)) select.value = value;
+                });
+                board.querySelectorAll('input[name="note"]').forEach(input => {
+                    if (notes.has(input.id)) input.value = notes.get(input.id);
                 });
             }
             setIndicator(t('updated_prefix', '● Diperbarui ') + new Date().toLocaleTimeString(t('locale', 'id-ID'), {

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\QueueOperationMode;
+use App\Enums\QueueOperationReason;
 use App\Enums\QueueType;
 use App\Enums\StaffCancellationReason;
 use App\Enums\TicketStatus;
@@ -80,7 +81,9 @@ class StaffQueueController extends Controller
             'settings' => $settings, 'operation' => (string) Str::uuid(),
             'nextWaiting' => QueueTicket::waitingInCallOrder($queueType)->first(['id', 'number', 'queue_type', 'party_size']),
             'registrationState' => $this->admissions->status($settings, $queueType),
-            'takeawayCapacity' => $this->queue->takeawayCapacityState($settings)];
+            'takeawayCapacity' => $this->queue->takeawayCapacityState($settings),
+            'pauseReasons' => QueueOperationReason::forMode(QueueOperationMode::Paused),
+            'closeReasons' => QueueOperationReason::forMode(QueueOperationMode::Closed)];
     }
 
     public function index(Request $request)
@@ -181,7 +184,7 @@ class StaffQueueController extends Controller
 
     public function operationsMode(Request $request, QueueService $queue)
     {
-        $data = $request->validate([
+        $base = $request->validate([
             'mode' => ['required', Rule::enum(QueueOperationMode::class)],
             'version' => ['required', 'integer', 'min:0'],
             'queue_type' => ['nullable', Rule::enum(QueueType::class)],
@@ -190,10 +193,29 @@ class StaffQueueController extends Controller
             'mode.enum' => 'Pilih tindakan operasional yang tersedia.',
             'version.required' => 'Muat ulang dasbor sebelum mengubah status operasional.',
         ]);
-        $mode = QueueOperationMode::from($data['mode']);
-        $queue->changeOperationMode($mode, (int) $data['version'], $request->user()->id);
+        $mode = QueueOperationMode::from($base['mode']);
+        $extra = [];
+        if ($mode !== QueueOperationMode::Open) {
+            $allowedReasons = array_column(QueueOperationReason::forMode($mode), 'value');
+            $extra = $request->validate([
+                'reason' => ['required', Rule::in($allowedReasons)],
+                'note' => ['nullable', 'string', 'max:160'],
+            ], [
+                'reason.required' => 'Pilih alasan sebelum mengubah status operasional.',
+                'reason.in' => 'Pilih alasan yang sesuai dengan tindakan operasional.',
+                'note.string' => 'Catatan tambahan harus berupa teks.',
+                'note.max' => 'Catatan tambahan maksimal :max karakter.',
+            ]);
+        }
+        $queue->changeOperationMode(
+            $mode,
+            (int) $base['version'],
+            $request->user()->id,
+            $extra['reason'] ?? null,
+            $extra['note'] ?? null,
+        );
 
-        return redirect()->route('staff.index', ['queue_type' => $data['queue_type'] ?? QueueType::DineIn->value])
+        return redirect()->route('staff.index', ['queue_type' => $base['queue_type'] ?? QueueType::DineIn->value])
             ->with('notice', 'Status operasional restoran: '.$mode->label().'.');
     }
 

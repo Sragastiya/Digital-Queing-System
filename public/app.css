@@ -1221,3 +1221,27 @@ dialog .confirmation-reason { margin-top: -8px; margin-bottom: 20px; padding: 10
         width: 100%;
     }
 }
+
+.registration-detail { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
+.operation-reason-copy { margin-top: 8px; font-size: 13px; color: var(--ink); }
+.operations-reason-summary { margin-top: 6px !important; font-size: 13px; color: var(--ink); }
+.operations-actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; }
+.operations-actions:has(.operations-action[open]) { width: 100%; }
+.operations-action { flex: 0 0 auto; min-width: 0; }
+.operations-action[open] { flex: 1 1 280px; max-width: 420px; }
+.operations-action > summary { list-style: none; text-align: center; cursor: pointer; }
+.operations-action > summary::-webkit-details-marker { display: none; }
+.operations-form {
+    margin-top: 10px;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: #f9fbfc;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.operations-form label { font-size: 12px; font-weight: 600; margin: 0; }
+.operations-form select,
+.operations-form input { width: 100%; max-width: 100%; }
+.operations-form .button { width: 100%; }

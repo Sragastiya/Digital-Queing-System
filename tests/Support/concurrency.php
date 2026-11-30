@@ -40,7 +40,7 @@ if (($argv[1] ?? '') === 'worker') {
         } elseif ($argv[2] === 'cancel') {
             $ticket = $queue->transition(QueueTicket::findOrFail((int) $argv[4]), 'cancel', $argv[3], null, 'other');
         } elseif ($argv[2] === 'mode') {
-            $queue->changeOperationMode(QueueOperationMode::from($argv[3]), (int) $argv[4], (int) $argv[5]);
+            $queue->changeOperationMode(QueueOperationMode::from($argv[3]), (int) $argv[4], (int) $argv[5], $argv[6] ?? null);
             echo 'changed';
             exit;
         } elseif (in_array($argv[2], ['skip', 'extend', 'arrive'], true)) {
@@ -299,7 +299,7 @@ $inServiceBefore = $inService->getRawOriginal();
 $beforeCount = QueueTicket::count();
 $version = QueueSetting::findOrFail(1)->operations_version;
 $joinOperation = (string) Str::uuid();
-$closeJob = ['mode', 'closed', (string) $version, (string) $staff->id];
+$closeJob = ['mode', 'closed', (string) $version, (string) $staff->id, 'closing_time'];
 $joinJob = ['join', $joinOperation, 'dine_in', bin2hex(random_bytes(32))];
 
 [$closeResult, $joinResult] = batch([$closeJob, $joinJob]);

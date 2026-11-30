@@ -78,6 +78,7 @@ class CustomerQueueController extends Controller
     {
         return ['ticket' => $ticket, 'token' => $token, 'customerReasons' => CustomerCancellationReason::cases(),
             'operationMode' => $settings->operationMode(), 'pausedAt' => $settings->paused_at,
+            'operationReason' => $settings->operationReason(), 'operationNote' => $settings->operationNote(),
             'destination' => $ticket->queue_type === QueueType::DineIn ? QueueType::Takeaway : QueueType::DineIn,
             'operations' => ['cancel' => (string) Str::uuid(), 'switch' => (string) Str::uuid(), 'give' => (string) Str::uuid()]];
     }
@@ -99,10 +100,13 @@ class CustomerQueueController extends Controller
 
         $settings = QueueSetting::findOrFail(1);
 
+        $reason = $settings->operationReason();
+
         return response()->json([
             'queue_type' => $ticket->queue_type->value, 'queue_label' => $ticket->queue_type->label(),
             'status' => $ticket->status->value, 'label' => $ticket->status->label(),
             'deadline' => $ticket->arrival_deadline?->toIso8601String(), 'operation_mode' => $settings->operationMode()->value,
+            'operation_reason_code' => $reason?->value, 'operation_reason' => $reason?->label(), 'operation_note' => $settings->operationNote(),
             'paused_at' => $settings->paused_at?->toIso8601String(), 'snapshot' => $estimate->snapshot($ticket->queue_type, $ticket, $settings),
         ])->header('Cache-Control', 'no-store, private');
     }

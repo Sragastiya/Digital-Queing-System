@@ -98,6 +98,8 @@ Migration `2026_11_30_000001_add_service_ticket_numbering` memisahkan counter no
 
 Migration `2026_11_30_000002_add_takeaway_processing_capacity` menambahkan batas kapasitas pemrosesan bersamaan Bawa Pulang (`takeaway_processing_capacity`, default kosong/`null`) untuk membatasi jumlah tiket Bawa Pulang berstatus Dipanggil dan Hadir secara serentak.
 
+Migration `2026_11_30_000003_add_operation_reasons` menambahkan `operation_reason` dan `operation_note` pada `queue_settings` untuk menyimpan alasan jeda/penutupan operasional beserta catatan opsional staf.
+
 ## Verifikasi
 
 Bagian ini untuk pengembangan dan pengujian, bukan langkah wajib setiap kali menjalankan aplikasi. Siapkan database pengujian terpisah, salin konfigurasi `.env` menjadi `.env.testing`, lalu sesuaikan `APP_ENV=testing`, `DB_DATABASE`, dan kredensialnya. Nama database pengujian harus berakhiran `_testing`. Pengujian menggunakan `RefreshDatabase`; jangan mengarahkannya ke database operasional.
@@ -122,7 +124,7 @@ Sebelum memanggil, staf melihat nomor dan jumlah orang pada rombongan berikutnya
 
 Untuk membatasi pendaftaran, pilih tab layanan dan buka **Kuota pendaftaran**. Kuota menghitung tiket Menunggu, Dipanggil, dan Hadir. Staf juga dapat memasang batas perkiraan tunggu per layanan. Kosongkan setiap nilai untuk melepas batas tersebut. Saat kuota tercapai atau perkiraan tunggu melebihi batas, layanan tampil **Penuh**. Tiket yang sudah terdaftar tetap dapat diproses.
 
-Atur jam buka pendaftaran, jam tutup, dan batas 30–60 menit sebelum tutup pada pengaturan operasional. Jam berlaku setiap hari dalam WITA. Setelah batas, staf masih dapat melayani tiket yang ada. Dari panel operasional, **Jeda** menahan panggilan dan membekukan waktu hadir sambil menyimpan tiket. **Tutup** membatalkan tiket Menunggu dan Dipanggil dengan riwayat, sementara tiket Hadir dapat diselesaikan. Gunakan **Buka kembali** untuk menerima pendaftaran baru sesuai jam dan batas aktif.
+Atur jam buka pendaftaran, jam tutup, dan batas 30–60 menit sebelum tutup pada pengaturan operasional. Jam berlaku setiap hari dalam WITA. Setelah batas, staf masih dapat melayani tiket yang ada. Dari panel operasional, **Jeda** memerlukan alasan jeda (ditambah catatan opsional), menahan panggilan, membekukan waktu hadir sambil menyimpan tiket, dan menampilkan alasannya kepada pelanggan. **Tutup** memerlukan alasan penutupan (ditambah catatan opsional) dan membatalkan tiket Menunggu dan Dipanggil dengan riwayat, sementara tiket Hadir dapat diselesaikan. Gunakan **Buka kembali** untuk menghapus alasan operasional dan menerima pendaftaran baru sesuai jam dan batas aktif. Saat layanan berstatus **Penuh** karena kuota atau batas ETA, halaman pendaftaran menampilkan perkiraan buka kembali (rentang 5 menit + perkiraan jam WITA) berdasarkan laju layanan EWMA/nilai awal bila tersedia, atau pemberitahuan apabila melewati batas tutup harian.
 
 Nomor memakai urutan independen per layanan tanpa reset tengah malam: `M-001, M-002, …` untuk Makan di Tempat dan `B-001, B-002, …` untuk Bawa Pulang. Pencarian pada dasbor staf mendukung prefiks layanan aktif (`M-…` atau `B-…`) maupun angka tanpa prefiks, tanpa mencocokkan prefiks layanan lain. Estimasi waktu tunggu dihitung dinamis per layanan dari selang antar-panggilan hingga 10 tiket selesai terakhir dalam 60 menit (berbobot jumlah orang di depan untuk Makan di Tempat, per tiket untuk Bawa Pulang) dan ditampilkan dalam rentang kelipatan 5 menit. Jika kurang dari 3 tiket selesai, sistem memakai nilai awal per layanan bila sudah diatur staf.
 
