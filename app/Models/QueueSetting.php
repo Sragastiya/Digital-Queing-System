@@ -19,6 +19,7 @@ class QueueSetting extends Model
             'arrival_grace_minutes' => 'integer', 'estimate_interval_minutes' => 'integer',
             'dine_in_seed_minutes' => 'float', 'takeaway_seed_minutes' => 'float',
             'dine_in_active_ticket_quota' => 'integer', 'takeaway_active_ticket_quota' => 'integer',
+            'takeaway_processing_capacity' => 'integer',
             'near_turn_threshold' => 'integer', 'auto_call_dine_in' => 'boolean', 'auto_call_takeaway' => 'boolean',
             'operation_mode' => QueueOperationMode::class, 'operations_version' => 'integer',
             'paused_at' => 'immutable_datetime', 'registration_cutoff_minutes' => 'integer',
@@ -140,5 +141,15 @@ class QueueSetting extends Model
         return $this->serviceNumberingAvailable($queueType)
             ? (int) $this->getAttribute(self::nextNumberAttribute($queueType))
             : (int) $this->next_number;
+    }
+
+    public function takeawayCapacityAvailable(): bool
+    {
+        return array_key_exists('takeaway_processing_capacity', $this->getAttributes());
+    }
+
+    public function takeawayProcessingCapacity(): ?int
+    {
+        return $this->takeawayCapacityAvailable() ? $this->takeaway_processing_capacity : null;
     }
 }

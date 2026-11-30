@@ -1,5 +1,16 @@
 # Spesifikasi dan catatan keputusan
 
+## Kapasitas pemrosesan Bawa Pulang (F6 backend) — 30 November 2026
+
+Pengguna menyetujui D11 untuk melengkapi backend F6 (S-PROP-REV §6.2.1), sementara antarmuka dasbor dikerjakan terpisah pada sesi UI/UX:
+
+- **FIFO Makan di Tempat tetap ketat:** mengikuti D09, tidak ada bypass rombongan kecil melewati rombongan besar.
+- **Definisi slot kapasitas Bawa Pulang:** tiket Bawa Pulang berstatus `Called` dan `Arrived` dihitung sebagai sedang diproses (memanggil langsung memesan slot agar staf tidak memanggil melebihi kapasitas dapur/kasir). Transisi ke status terminal (`Completed`, `Skipped`, atau `Cancelled`) membebaskan slot.
+- **Nilai awal kosong (`null`):** sistem tidak mengasumsikan kapasitas restoran secara bawaan; staf mengatur atau mengosongkan batas melalui `POST /staf/pengaturan/kapasitas` (`takeaway_processing_capacity`).
+- **Penegakan serentak:** di bawah kunci `queue_settings`, panggilan manual Bawa Pulang ditolak saat `processing_count >= limit`, panggilan otomatis D05 untuk Bawa Pulang ditahan bila kapasitas masih penuh setelah pembatalan, sedangkan replay `operation_id` panggilan yang sudah berhasil serta panggilan Makan di Tempat tidak terpengaruh.
+- **Data tampilan & polling:** `StaffQueueController` mengirimkan `takeawayCapacity` ke view dasbor dan `takeaway_capacity` pada respons JSON `/staf/status` (`available`, `limit`, `processing_count`, `full`) untuk dihubungkan pada tugas UI/UX.
+- **Migration:** `2026_11_30_000002_add_takeaway_processing_capacity` menambahkan kolom nullable `takeaway_processing_capacity` pada `queue_settings`.
+
 ## Batas jumlah orang dan penomoran M/B per layanan (F2) — 30 November 2026
 
 Pengguna menyetujui D10 untuk melengkapi F2 (S-PROP-REV §6.2.1 dan §6.2.2):

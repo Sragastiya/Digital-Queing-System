@@ -29,6 +29,7 @@ Route::middleware('auth')->prefix('staf')->name('staff.')->group(function () {
     Route::post('/pengaturan', [StaffQueueController::class, 'settings'])->name('settings');
     Route::post('/pengaturan/panggilan-otomatis', [StaffQueueController::class, 'autoCallSettings'])->name('settings.auto-call');
     Route::post('/pengaturan/kuota', [StaffQueueController::class, 'quotaSettings'])->name('settings.quota');
+    Route::post('/pengaturan/kapasitas', [StaffQueueController::class, 'capacitySettings'])->name('settings.capacity');
     Route::post('/operasional/status', [StaffQueueController::class, 'operationsMode'])->name('operations.mode');
     Route::post('/operasional/jam', [StaffQueueController::class, 'operatingHours'])->name('operations.hours');
     Route::post('/tiket/{ticket}/{action}', [StaffQueueController::class, 'transition'])->whereIn('action', ['arrive', 'complete', 'cancel', 'skip', 'extend'])->name('transition');

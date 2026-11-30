@@ -1,5 +1,11 @@
 # Verifikasi dan pekerjaan lanjutan
 
+## Kapasitas pemrosesan Bawa Pulang (F6 backend) — 30 November 2026
+
+- **PHPUnit (`DB_CONNECTION=sqlite DB_DATABASE=:memory: php artisan test --compact`):** **102 pengujian, 1.359 assertion** lulus. Kasus baru di `TakeawayCapacityTest` menguji hak akses & validasi `POST /staf/pengaturan/kapasitas`, default kosong (`null`), perhitungan slot `Called + Arrived`, penolakan panggilan Bawa Pulang saat penuh tanpa mencatat event, replay panggilan sah, isolasi Makan di Tempat, pembebasan slot pada `complete`/`skip`/`cancel`, penahanan & pengaktifan panggilan otomatis D05 sesuai kapasitas, payload view/`/staf/status`, serta migration up/down terisolasi untuk `2026_11_30_000002_add_takeaway_processing_capacity`.
+- `php -l` pada seluruh berkas PHP yang diubah/ditambah dan `git diff --check` lulus. Tidak ada perubahan pada view Blade, CSS, atau JavaScript (antarmuka dasbor ditunda ke sesi UI/UX tersendiri).
+- **Batas verifikasi:** skrip `tests/Support/concurrency.php` diperbarui dengan skenario balapan panggilan serentak pada slot kapasitas terakhir, tetapi MySQL lokal tidak aktif sehingga suite MySQL (`pbl_testing` dan `pbl_concurrency`) serta penerapan migration pada database demo lokal belum dijalankan.
+
 ## Batas jumlah orang dan penomoran M/B per layanan (F2) — 30 November 2026
 
 - **PHPUnit (`DB_CONNECTION=sqlite DB_DATABASE=:memory: php artisan test --compact`):** **98 pengujian, 1.288 assertion** lulus. Kasus baru di `F2RegistrationNumberingTest` menguji batas `1–10` pelanggan pada kedua layanan (ID dan EN termasuk pesan hubungi staf), pendaftaran manual staf di atas 10 orang hingga batas penyimpanan (`65535`), penomoran independen `M-001`/`B-001`, pencarian staf sadar-prefiks (`M-`, `B-`, `A-`, angka), serta migration up/down terisolasi untuk `2026_11_30_000001_add_service_ticket_numbering`.

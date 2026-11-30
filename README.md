@@ -96,6 +96,8 @@ Migration `2026_11_27_000002_add_restaurant_operations` menambahkan status opera
 
 Migration `2026_11_30_000001_add_service_ticket_numbering` memisahkan counter nomor tiket per layanan (`next_dine_in_number` untuk `M-…` dan `next_takeaway_number` untuk `B-…`) serta mengganti indeks unik `number` menjadi komposit `(queue_type, number)` sambil mempertahankan `next_number` sebagai urutan `queue_order` yang monoton. Rollback ditolak apabila kedua layanan sudah memiliki angka tiket yang sama.
 
+Migration `2026_11_30_000002_add_takeaway_processing_capacity` menambahkan batas kapasitas pemrosesan bersamaan Bawa Pulang (`takeaway_processing_capacity`, default kosong/`null`) untuk membatasi jumlah tiket Bawa Pulang berstatus Dipanggil dan Hadir secara serentak.
+
 ## Verifikasi
 
 Bagian ini untuk pengembangan dan pengujian, bukan langkah wajib setiap kali menjalankan aplikasi. Siapkan database pengujian terpisah, salin konfigurasi `.env` menjadi `.env.testing`, lalu sesuaikan `APP_ENV=testing`, `DB_DATABASE`, dan kredensialnya. Nama database pengujian harus berakhiran `_testing`. Pengujian menggunakan `RefreshDatabase`; jangan mengarahkannya ke database operasional.

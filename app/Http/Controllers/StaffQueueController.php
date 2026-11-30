@@ -20,8 +20,10 @@ use Illuminate\Validation\ValidationException;
 
 class StaffQueueController extends Controller
 {
-    public function __construct(private readonly QueueAdmissionService $admissions)
-    {
+    public function __construct(
+        private readonly QueueAdmissionService $admissions,
+        private readonly QueueService $queue,
+    ) {
     }
 
     private function recentCalledCancellations(): Collection
@@ -77,7 +79,8 @@ class StaffQueueController extends Controller
             'counts' => $counts, 'queueCounts' => $queueCounts, 'queueType' => $queueType, 'queueTypes' => QueueType::cases(),
             'settings' => $settings, 'operation' => (string) Str::uuid(),
             'nextWaiting' => QueueTicket::waitingInCallOrder($queueType)->first(['id', 'number', 'queue_type', 'party_size']),
-            'registrationState' => $this->admissions->status($settings, $queueType)];
+            'registrationState' => $this->admissions->status($settings, $queueType),
+            'takeawayCapacity' => $this->queue->takeawayCapacityState($settings)];
     }
 
     public function index(Request $request)
@@ -97,6 +100,7 @@ class StaffQueueController extends Controller
             'html' => view('staff.partials.board', $data)->render(),
             'cancellations_html' => view('staff.partials.cancellation-notices', ['calledCancellations' => $cancellations])->render(),
             'latest_cancellation_id' => $cancellations->first()?->id,
+            'takeaway_capacity' => $data['takeawayCapacity'],
         ])->header('Cache-Control', 'no-store, private');
     }
 
@@ -153,6 +157,26 @@ class StaffQueueController extends Controller
 
         return redirect()->route('staff.index', ['queue_type' => $queueType->value])
             ->with('notice', 'Batas pendaftaran '.$queueType->label().' diperbarui.');
+    }
+
+    public function capacitySettings(Request $request, QueueService $queue)
+    {
+        $data = $request->validate([
+            'queue_type' => ['nullable', Rule::enum(QueueType::class)],
+            'takeaway_processing_capacity' => ['nullable', 'integer', 'min:1', 'max:2147483647'],
+        ], [
+            'queue_type.enum' => 'Pilih jenis layanan yang tersedia.',
+            'takeaway_processing_capacity.integer' => 'Kapasitas layanan harus berupa bilangan bulat.',
+            'takeaway_processing_capacity.min' => 'Kapasitas layanan minimal :min pesanan.',
+            'takeaway_processing_capacity.max' => 'Kapasitas layanan maksimal :max pesanan.',
+        ]);
+        $capacity = isset($data['takeaway_processing_capacity']) ? (int) $data['takeaway_processing_capacity'] : null;
+        $queue->updateTakeawayProcessingCapacity($capacity);
+
+        return redirect()->route('staff.index', ['queue_type' => $data['queue_type'] ?? QueueType::Takeaway->value])
+            ->with('notice', $capacity !== null
+                ? 'Kapasitas layanan Bawa Pulang diperbarui (maksimal '.$capacity.' pesanan diproses bersamaan).'
+                : 'Batas kapasitas layanan Bawa Pulang dinonaktifkan.');
     }
 
     public function operationsMode(Request $request, QueueService $queue)

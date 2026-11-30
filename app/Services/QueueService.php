@@ -98,6 +98,9 @@ class QueueService
                 return $event->ticket;
             }
             $this->requireRunning($settings);
+            if ($queueType === QueueType::Takeaway) {
+                $this->requireTakeawayCapacity($settings);
+            }
             $ticket = $this->markNextCalled($settings, $queueType, $expectedTicketId);
             // Persist empty results too: retrying an empty call must not claim a later arrival.
             $this->event($ticket, 'call', $operation, 'staff', $staff, $queueType, $ticket ? TicketStatus::Waiting : null);
@@ -122,6 +125,54 @@ class QueueService
             }
             $settings->update($changes);
         }, 3);
+    }
+
+    public function updateTakeawayProcessingCapacity(?int $capacity): void
+    {
+        DB::transaction(function () use ($capacity) {
+            $settings = $this->settings();
+            if (! $settings->takeawayCapacityAvailable()) {
+                throw ValidationException::withMessages(['takeaway_processing_capacity' => 'Pengaturan kapasitas layanan Bawa Pulang belum tersedia pada instalasi ini.']);
+            }
+            $settings->update(['takeaway_processing_capacity' => $capacity]);
+        }, 3);
+    }
+
+    public function takeawayProcessingCount(): int
+    {
+        return QueueTicket::where('queue_type', QueueType::Takeaway)
+            ->whereIn('status', [TicketStatus::Called, TicketStatus::Arrived])
+            ->count();
+    }
+
+    public function takeawayCapacityState(QueueSetting $settings): array
+    {
+        $available = $settings->takeawayCapacityAvailable();
+        $limit = $settings->takeawayProcessingCapacity();
+        $processingCount = $this->takeawayProcessingCount();
+
+        return [
+            'available' => $available,
+            'limit' => $limit,
+            'processing_count' => $processingCount,
+            'full' => $limit !== null && $processingCount >= $limit,
+        ];
+    }
+
+    private function takeawayAtCapacity(QueueSetting $settings): bool
+    {
+        $limit = $settings->takeawayProcessingCapacity();
+
+        return $limit !== null && $this->takeawayProcessingCount() >= $limit;
+    }
+
+    private function requireTakeawayCapacity(QueueSetting $settings): void
+    {
+        if ($this->takeawayAtCapacity($settings)) {
+            throw ValidationException::withMessages([
+                'action' => 'Kapasitas layanan Bawa Pulang sedang penuh. Selesaikan atau lewati tiket yang sedang diproses sebelum memanggil berikutnya.',
+            ]);
+        }
     }
 
     public function changeOperationMode(QueueOperationMode $mode, int $version, int $staff): void
@@ -277,7 +328,8 @@ class QueueService
             $ticket->update($changes);
             $next = null;
             if ($action === 'cancel' && $actor === 'customer' && $from === TicketStatus::Called
-                && $settings->operationMode() === QueueOperationMode::Open && $settings->autoCallEnabled($queueType)) {
+                && $settings->operationMode() === QueueOperationMode::Open && $settings->autoCallEnabled($queueType)
+                && ($queueType !== QueueType::Takeaway || ! $this->takeawayAtCapacity($settings))) {
                 $next = $this->markNextCalled($settings, $queueType);
             }
             $eventReason = $action === 'skip' ? 'no_show' : ($changes['cancellation_reason'] ?? null);
