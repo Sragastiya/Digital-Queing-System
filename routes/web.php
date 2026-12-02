@@ -23,6 +23,7 @@ Route::middleware('auth')->prefix('staf')->name('staff.')->group(function () {
     Route::post('/keluar', [StaffAuthController::class, 'destroy'])->name('logout');
     Route::get('/', [StaffQueueController::class, 'index'])->name('index');
     Route::get('/status', [StaffQueueController::class, 'poll'])->name('poll');
+    Route::get('/ringkasan', [StaffQueueController::class, 'summary'])->name('summary');
     Route::get('/tambah', [StaffQueueController::class, 'create'])->name('create');
     Route::post('/tambah', [StaffQueueController::class, 'store'])->name('store');
     Route::post('/panggil', [StaffQueueController::class, 'call'])->name('call');

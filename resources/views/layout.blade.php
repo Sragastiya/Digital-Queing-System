@@ -9,7 +9,7 @@
     <script>window.PBL_I18N = <?= json_encode(__('queue.js'), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;</script>
     <script src="{{ asset('app.js') }}" defer></script>
 </head>
-<body class="{{ ($staff ?? false) ? 'staff-app' : 'customer-app' }}">
+<body class="{{ ($auth ?? false) ? 'auth-app' : (($staff ?? false) ? 'staff-app' : 'customer-app') }}">
 <a class="skip-link" href="#main">{{ __('queue.layout.skip_link') }}</a>
 @if($staff ?? false)
     <aside class="sidebar" aria-label="Ruang kerja staf">
@@ -19,8 +19,11 @@
         </a>
         <p class="eyebrow">RUANG KERJA</p>
         <nav aria-label="Navigasi staf">
-            <a class="nav-active" href="{{ route('staff.index') }}" @if(request()->routeIs('staff.index')) aria-current="page" @endif>
+            <a class="sidebar-link{{ request()->routeIs('staff.index') ? ' nav-active' : '' }}" href="{{ route('staff.index') }}" @if(request()->routeIs('staff.index')) aria-current="page" @endif>
                 <img src="{{ asset('design/queue.svg') }}" alt=""> Kelola antrean
+            </a>
+            <a class="sidebar-link{{ request()->routeIs('staff.summary') ? ' nav-active' : '' }}" href="{{ route('staff.summary') }}" @if(request()->routeIs('staff.summary')) aria-current="page" @endif>
+                <img src="{{ asset('design/summary.svg') }}" alt=""> Ringkasan per jam
             </a>
         </nav>
         <div class="staff-identity">
@@ -36,7 +39,7 @@
             <span>Nasi Pedas Bu Andika / Cabang Utama</span>
             <a href="{{ route('home') }}">Halaman pelanggan ↗</a>
         </header>
-@else
+@elseif(!($auth ?? false))
     <header class="customer-header">
         <div class="customer-header-inner">
             <a class="brand" href="{{ route('home') }}">
@@ -57,7 +60,7 @@
     </header>
 @endif
 
-<main id="main" tabindex="-1" class="{{ ($staff ?? false) ? 'staff-main' : 'customer-main' }}">
+<main id="main" tabindex="-1" class="{{ ($auth ?? false) ? 'auth-main' : (($staff ?? false) ? 'staff-main' : 'customer-main') }}">
     @if(session('notice'))
         <div class="notice" role="status">{{ session('notice') }}</div>
     @endif
@@ -77,7 +80,7 @@
 
 @if($staff ?? false)
     </div>
-@else
+@elseif(!($auth ?? false))
     <footer class="customer-footer">
         <p>{{ __('queue.layout.footer_note') }}</p>
         <small>{{ __('queue.layout.footer_privacy') }}</small>

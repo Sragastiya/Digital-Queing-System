@@ -1,5 +1,14 @@
 # Spesifikasi dan catatan keputusan
 
+## Ringkasan jumlah antrean per jam (F11 backend) — 2 Desember 2026
+
+Pengguna menyetujui D13 untuk melengkapi backend F11 (S-PROP-REV p. 19), sementara desain Figma dan tampilan halaman dikerjakan terpisah oleh agen UI/UX:
+
+- **Rute terautentikasi:** `GET /staf/ringkasan` (`staff.summary`) dengan `Cache-Control: no-store, private`; mendukung respons HTML (`staff.summary` placeholder minimal) maupun JSON (`Accept: application/json`).
+- **Agregasi WITA tanpa migration:** `HourlySummaryService::forDate()` mengonversi tanggal WITA (`Asia/Makassar`) ke rentang UTC yang tepat dan mengelompokkan tiket menurut jam lokal WITA (`00.00`–`24.00`) di PHP agar SQLite dan MySQL identik lintas tengah malam UTC.
+- **Filter dan opsi jam:** mendukung query `tanggal` (`YYYY-MM-DD`, default hari ini WITA), `queue_type` (`dine_in`/`takeaway`, default semua layanan), dan `semua_jam` (`0`/`1`, default hanya menampilkan jam dengan `>= 1` tiket; `semua_jam=1` menampilkan seluruh 24 jam).
+- **Ringkasan bebas PII:** memuat total harian, rincian per layanan (`dine_in`, `takeaway`), total orang, rincian status (`active`, `completed`, `skipped`, `cancelled`), jam tersibuk (`peak_hour` beserta `tied_hours`), dan `bar_percent` per jam tanpa memuat nama, telepon, atau hash token pelanggan.
+
 ## Alasan jeda/penutupan dan perkiraan buka kembali saat Penuh (F10 & F13) — 30 November 2026
 
 Pengguna menyetujui D12 untuk melengkapi F10 dan F13 (S-PROP-REV §6.2.6 dan Alur #10):
@@ -145,7 +154,7 @@ Proposal historis S-PROP F2 menyebut nama+jumlah orang; prose menyebut nama+tele
 
 Validasi bersama narasumber batas hadir 15/10 menit, penanganan pelanggan terlambat, beberapa panggilan serentak, tujuan telepon, batas ukuran rombongan, nilai awal ETA, ambang near-turn, dan kebijakan data sebelum penggunaan operasional. Observasi awal dilakukan saat sepi.
 
-F9 bilingual dan F11 ringkasan per jam tetap backlog opsional. F10/F13 tersedia sesuai D09 dan cakupan di atas. Definisi kapasitas pemrosesan Bawa Pulang tetap terbuka. Tidak termasuk menu, pembayaran, reservasi jauh hari, integrasi kasir, banyak restoran, pemantauan meja otomatis, atau analitik lanjutan.
+F9 antarmuka dwibahasa pelanggan (`id`/`en`) telah diterapkan pada commit `ccea18b` (`SetCustomerLocale`, `lang/{id,en}/queue.php`, `BilingualUiTest`); backend F11 ringkasan per jam tersedia di `GET /staf/ringkasan` sesuai D13 (UI/Figma pada tugas terpisah). F2 (`1–10` pelanggan & nomor `M`/`B`), F6 (kapasitas pemrosesan Bawa Pulang), F10 (mode/jam/alasan operasional), dan F13 (kuota/batas ETA/perkiraan buka kembali) tersedia sesuai D08–D12, dengan nilai parameter operasional tetap menunggu validasi restoran. Tidak termasuk menu, pembayaran, reservasi jauh hari, integrasi kasir, banyak restoran, pemantauan meja otomatis, atau analitik lanjutan.
 
 ## Tahap berikutnya
 

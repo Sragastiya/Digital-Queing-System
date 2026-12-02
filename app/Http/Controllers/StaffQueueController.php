@@ -11,6 +11,7 @@ use App\Http\Requests\JoinQueueRequest;
 use App\Models\QueueEvent;
 use App\Models\QueueSetting;
 use App\Models\QueueTicket;
+use App\Services\HourlySummaryService;
 use App\Services\QueueAdmissionService;
 use App\Services\QueueService;
 use Illuminate\Database\Eloquent\Collection;
@@ -104,6 +105,33 @@ class StaffQueueController extends Controller
             'cancellations_html' => view('staff.partials.cancellation-notices', ['calledCancellations' => $cancellations])->render(),
             'latest_cancellation_id' => $cancellations->first()?->id,
             'takeaway_capacity' => $data['takeawayCapacity'],
+        ])->header('Cache-Control', 'no-store, private');
+    }
+
+    public function summary(Request $request, HourlySummaryService $hourlySummary)
+    {
+        $filter = $request->validate([
+            'tanggal' => ['nullable', 'date_format:Y-m-d'],
+            'queue_type' => ['nullable', Rule::enum(QueueType::class)],
+            'semua_jam' => ['nullable', 'boolean'],
+        ], [
+            'tanggal.date_format' => 'Format tanggal harus YYYY-MM-DD.',
+            'queue_type.enum' => 'Pilih jenis layanan yang tersedia.',
+            'semua_jam.boolean' => 'Pilihan tampilan jam tidak valid.',
+        ]);
+
+        $date = $filter['tanggal'] ?? now()->timezone(HourlySummaryService::TIMEZONE)->format('Y-m-d');
+        $queueType = isset($filter['queue_type']) ? QueueType::from($filter['queue_type']) : null;
+        $includeEmptyHours = $request->boolean('semua_jam');
+        $summary = $hourlySummary->forDate($date, $queueType, $includeEmptyHours);
+
+        if ($request->expectsJson()) {
+            return response()->json($summary)->header('Cache-Control', 'no-store, private');
+        }
+
+        return response()->view('staff.summary', [
+            'summary' => $summary,
+            'queueTypes' => QueueType::cases(),
         ])->header('Cache-Control', 'no-store, private');
     }
 

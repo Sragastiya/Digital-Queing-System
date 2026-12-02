@@ -2,18 +2,58 @@
 
 ## Arsitektur
 
-Browser -> Laravel routes/controllers/FormRequest -> QueueService / WaitEstimateService -> Eloquent -> MySQL/InnoDB. Blade melakukan escaping; JavaScript mengelola pilihan layanan, stepper, dialog, polling, dan tampilan waktu. CSS/JS dilayani langsung dari public, tanpa build frontend atau SPA.
+Browser -> Laravel routes/controllers/FormRequest (`SetCustomerLocale`, `JoinQueueRequest`) -> `QueueService` / `QueueAdmissionService` / `WaitEstimateService` / `HourlySummaryService` -> Eloquent -> MySQL/InnoDB. Blade melakukan escaping; JavaScript (`public/app.js`) mengelola pilihan layanan, stepper, dialog konfirmasi/pilihan, polling berkala, hitung mundur, dan pembaruan status pendaftaran. CSS/JS dilayani langsung dari `public/`, tanpa build frontend atau SPA.
 
-`QueueType` membedakan `dine_in` dan `takeaway`. Query FIFO, snapshot dan daftar staf selalu dibatasi jenis layanan. Nomor tetap global dan singleton settings tetap menjadi mutex singkat untuk nomor serta operation_id; pemisahan alur layanan tidak mengubah urutan penguncian tersebut. Form staf membawa konteks layanan dan controller menolak tindakan yang tidak cocok dengan jenis tiket tersimpan.
+`QueueType` membedakan `dine_in` (`Makan di Tempat`, prefiks `M`) dan `takeaway` (`Bawa Pulang`, prefiks `B`). Query FIFO, pratinjau panggilan, snapshot estimasi, kuota, dan daftar staf selalu dibatasi jenis layanan. Penomoran tiket bersifat independen per layanan (`next_dine_in_number` → `M-001, M-002, …`; `next_takeaway_number` → `B-001, B-002, …`), sementara `next_number` pada singleton `queue_settings` dipertahankan sebagai alokator `queue_order` yang monoton lintas layanan sekaligus mutex singkat untuk penulisan dan `operation_id`. Form staf membawa konteks layanan dan controller menolak tindakan yang tidak cocok dengan jenis tiket tersimpan.
 
-Pilihan pelanggan 18 November menambahkan `queue_order` terpisah dari nomor A yang tetap. Beri giliran merotasi slot urutan milik pemohon dan hingga tiga Waiting berikutnya; tidak ada penomoran ulang atau pengurutan pecahan. Pindah layanan membuat tiket baru di akhir antrean tujuan dan membatalkan tiket asal dalam transaksi yang sama. Event `switch_service.related_ticket_id` menjadi hubungan riwayat antara kedua tiket; event ini juga mencatat pembuatan tiket tujuan, tanpa event issue tambahan dengan operation_id lain.
+Pilihan pelanggan (F12) memakai `queue_order` terpisah dari `number`. Beri giliran merotasi slot urutan milik pemohon dan hingga tiga tiket Waiting berikutnya dalam layanan yang sama tanpa mengubah nomor tiket. Pindah layanan membuat tiket baru di akhir antrean tujuan (dengan prefiks layanan tujuan) dan membatalkan tiket asal dalam transaksi yang sama; `queue_events.related_ticket_id` menghubungkan kedua tiket.
 
-StaffAuthController mengelola session login/logout. CustomerQueueController memverifikasi hash tautan akses. StaffQueueController memerlukan auth. QueueService mengunci singleton settings sebelum mengubah nomor atau status; event ditulis dalam transaksi yang sama. operation_id unik memungkinkan retry mengembalikan hasil yang sama, termasuk hasil call kosong.
+`SetCustomerLocale` menyediakan antarmuka dwibahasa Indonesia/Inggris (`id`/`en`) untuk seluruh halaman dan JSON pelanggan (`POST /bahasa` atau `?lang=`), sementara dasbor staf tetap berbahasa Indonesia. `JoinQueueRequest` membatasi `party_size` pelanggan pada `1–10` (mengarahkan rombongan > 10 menghubungi staf) dan tetap mengizinkan staf mendaftarkan hingga `65535` melalui `/staf/tambah`.
+
+`StaffAuthController` mengelola session login/logout. `CustomerQueueController` memverifikasi hash SHA-256 tautan akses. `StaffQueueController` memerlukan autentikasi staf. `QueueService` mengunci singleton `queue_settings` (`lockForUpdate`) sebelum membuat tiket, memanggil, mengubah status, memperbarui kuota/kapasitas, atau mengubah mode operasional; event audit ditulis dalam transaksi yang sama. `operation_id` unik menjamin retry mengembalikan hasil yang sama, termasuk hasil panggilan kosong.
 
 ## Class diagram
 
 ```mermaid
 classDiagram
+class QueueType {
+ <<enumeration>>
+ DineIn
+ Takeaway
+ +label() string
+ +prefix() string
+}
+class TicketStatus {
+ <<enumeration>>
+ Waiting
+ Called
+ Arrived
+ Completed
+ Skipped
+ Cancelled
+ +label() string
+ +isTerminal() bool
+}
+class QueueOperationMode {
+ <<enumeration>>
+ Open
+ Paused
+ Closed
+ +label() string
+}
+class QueueOperationReason {
+ <<enumeration>>
+ KitchenPrep
+ ShortDisruption
+ StaffBreak
+ ClosingTime
+ SoldOut
+ MajorDisruption
+ Other
+ +forMode(mode) array
+ +allowedFor(mode) bool
+ +label() string
+}
 class QueueTicket {
  +QueueType queue_type
  +int number
@@ -23,7 +63,10 @@ class QueueTicket {
  +string phone
  +TicketStatus status
  +displayNumber() string
- +events()
+ +waitingInCallOrder(queueType) Builder
+ +events() HasMany
+ +deadlineExtensions() HasMany
+ +arrivalWindowExpired(asOf) bool
 }
 class User {
  +string name
@@ -31,39 +74,87 @@ class User {
 }
 class QueueSetting {
  +int next_number
+ +int next_dine_in_number
+ +int next_takeaway_number
  +int arrival_grace_minutes
  +int estimate_interval_minutes
  +float dine_in_seed_minutes
  +float takeaway_seed_minutes
  +int near_turn_threshold
+ +bool auto_call_dine_in
+ +bool auto_call_takeaway
+ +int dine_in_active_ticket_quota
+ +int takeaway_active_ticket_quota
+ +int takeaway_processing_capacity
+ +QueueOperationMode operation_mode
+ +int operations_version
+ +datetime paused_at
+ +string operation_reason
+ +string operation_note
+ +string registration_opens_at
+ +string restaurant_closes_at
+ +int registration_cutoff_minutes
+ +int dine_in_max_eta_minutes
+ +int takeaway_max_eta_minutes
+ +scheduledAdmissionStatus(at) string
+ +arrivalGraceMinutesFor(queueType) int
+ +nextNumberFor(queueType) int
+ +takeawayProcessingCapacity() int
+ +operationReason() QueueOperationReason
+ +operationNote() string
 }
 class QueueEvent {
  +QueueType queue_type
  +string actor
  +string action
+ +string from_status
+ +string to_status
  +string operation_id
  +string reason
  +int related_ticket_id
 }
 class QueueService {
- +issue(data, token, operation, staff)
- +callNext(operation, staff, queueType)
- +transition(ticket, action, operation, staff, reason)
- +giveTurn(ticket, operation)
- +switchService(ticket, sourceToken, destination, operation)
+ +issue(data, token, operation, staff) QueueTicket
+ +callNext(operation, staff, queueType, expectedTicketId) QueueTicket
+ +transition(ticket, action, operation, staff, reason) QueueTicket
+ +giveTurn(ticket, operation) QueueTicket
+ +switchService(ticket, sourceToken, destination, operation) array
+ +updateActiveTicketQuota(queueType, quota, etaSetting) void
+ +updateTakeawayProcessingCapacity(capacity) void
+ +takeawayProcessingCount() int
+ +takeawayCapacityState(settings) array
+ +changeOperationMode(mode, version, staff, reason, note) void
+ +updateOperatingHours(opening, closing, cutoff) void
+}
+class QueueAdmissionService {
+ +status(settings, type) array
+ +statuses() array
+ +requireSpace(settings, type) void
 }
 class WaitEstimateService {
- +snapshot(queueType, ticket) array
+ +snapshot(queueType, ticket, settings) array
+ +projectedMinutesForNextApplicant(queueType, settings) float
+ +reopenEstimate(queueType, settings, status, activeCount) array
  +formatRange(min, max, short) string
 }
+class HourlySummaryService {
+ +forDate(witaDate, queueType, includeEmptyHours) array
+}
 QueueTicket "0..1" --> "0..*" QueueEvent : records
-QueueEvent "0..*" --> "0..1" QueueTicket : transferDestination
+QueueEvent "0..*" --> "0..1" QueueTicket : relatedTicket
 User "0..1" --> "0..*" QueueEvent : performs
+QueueTicket --> QueueType
+QueueTicket --> TicketStatus
+QueueSetting --> QueueOperationMode
+QueueSetting ..> QueueOperationReason
 QueueService --> QueueSetting : locks
-QueueService --> QueueTicket : changes
+QueueService --> QueueTicket : manages
 QueueService --> QueueEvent : records
-WaitEstimateService --> QueueTicket : countsWaiting
-WaitEstimateService --> QueueSetting : readsInterval
+QueueService --> QueueAdmissionService : checksSpace
+QueueAdmissionService --> WaitEstimateService : computesEtaAndReopen
+WaitEstimateService --> QueueTicket : samplesAndCounts
+WaitEstimateService --> QueueSetting : readsConfig
+HourlySummaryService --> QueueTicket : aggregatesByWitaHour
 ```
 
 ## ERD dan migration
@@ -81,17 +172,34 @@ USERS {
 QUEUE_SETTINGS {
  bigint id PK
  bigint next_number
+ bigint next_dine_in_number
+ bigint next_takeaway_number
  int arrival_grace_minutes
  int estimate_interval_minutes "nullable, legacy"
  decimal dine_in_seed_minutes "nullable"
  decimal takeaway_seed_minutes "nullable"
  int near_turn_threshold
+ boolean auto_call_dine_in
+ boolean auto_call_takeaway
+ int dine_in_active_ticket_quota "nullable"
+ int takeaway_active_ticket_quota "nullable"
+ int takeaway_processing_capacity "nullable"
+ varchar operation_mode
+ bigint operations_version
+ timestamp paused_at "nullable"
+ varchar operation_reason "nullable"
+ varchar operation_note "nullable"
+ varchar registration_opens_at "nullable"
+ varchar restaurant_closes_at "nullable"
+ smallint registration_cutoff_minutes "nullable"
+ smallint dine_in_max_eta_minutes "nullable"
+ smallint takeaway_max_eta_minutes "nullable"
 }
 QUEUE_TICKETS {
  bigint id PK
- bigint number UK
+ varchar queue_type "UK with number"
+ bigint number "UK with queue_type"
  bigint queue_order
- varchar queue_type
  char access_token_hash UK
  varchar customer_name
  smallint party_size
@@ -108,7 +216,7 @@ QUEUE_TICKETS {
 QUEUE_EVENTS {
  bigint id PK
  bigint queue_ticket_id FK "nullable for empty call"
- bigint related_ticket_id FK "nullable, transfer destination"
+ bigint related_ticket_id FK "nullable, transfer or auto-call"
  bigint user_id FK "nullable for customer"
  varchar actor
  varchar action
@@ -121,81 +229,95 @@ QUEUE_EVENTS {
 }
 ```
 
-Migration adalah sumber tepat tipe, panjang, nullability dan constraint. Index (queue_type, status, queue_order, number) melayani urutan Waiting per layanan; unique number global tetap dipertahankan. Migration 17 November mengisi tiket/event lama dengan dine_in, termasuk event panggilan kosong. Migration 18 November mengisi queue_order dari number tanpa mengubah field domain lama, lalu menambahkan FK tujuan transfer. Slot urutan tidak diberi unique constraint karena rotasi bertahap terjadi di dalam transaksi dengan mutex bersama; seluruh penulis melalui QueueService. Rollback ditolak sebelum DDL jika tindakan beri giliran/transfer atau perubahan urutan sudah ada. Hentikan seluruh penulisan sebelum migration/rollback. Tidak ada Customer/Restaurant tambahan tanpa kebutuhan akun atau multi-restoran. Tabel cache/jobs/session bawaan Laravel tidak menjadi entity domain. Singleton settings dibuat oleh migration.
+Migration adalah sumber tepat tipe, panjang, nullability dan constraint (10 migration domain dari `2026_11_01_000001_create_queue_tables` hingga `2026_11_30_000003_add_operation_reasons`):
 
-Lifecycle: Waiting → Called → Arrived → Completed. Waiting/Called dapat dibatalkan pelanggan dan staf dapat membatalkan tiket aktif dengan alasan yang diizinkan. Cancelled, Completed dan Skipped terminal. Staf dapat melewati atau memperpanjang tiket Called saat deadline habis, dan tetap dapat menerima kedatangan selama statusnya Called. ETA dihitung untuk Waiting dengan sampel Completed.
+- Index `(queue_type, status, queue_order, number)` melayani urutan Waiting per layanan; constraint unik komposit `(queue_type, number)` menggantikan unique global `number` mulai `2026_11_30_000001_add_service_ticket_numbering` agar `M-001` dan `B-001` berjalan independen.
+- `queue_settings.next_number` tetap dipertahankan sebagai counter urutan `queue_order` yang monoton lintas layanan, sedangkan `next_dine_in_number` dan `next_takeaway_number` menyimpan counter nomor per layanan.
+- Slot `queue_order` tidak diberi unique constraint karena rotasi bertahap terjadi dalam transaksi dengan mutex bersama; seluruh penulis melalui `QueueService`.
+- Rollback migration sensitif (`add_queue_types`, `add_customer_queue_options`, `add_restaurant_operations`, `add_service_ticket_numbering`) menolak eksekusi sebelum DDL apabila data yang bergantung pada schema baru sudah ada. Hentikan seluruh penulisan sebelum migration/rollback.
+- Tidak ada tabel Customer/Restaurant terpisah tanpa kebutuhan akun pelanggan atau multi-restoran. Tabel `cache`/`jobs`/`sessions` bawaan Laravel tidak menjadi entity domain. Singleton `queue_settings` (`id = 1`) dibuat oleh migration awal.
+
+Lifecycle: `Waiting → Called → Arrived → Completed`. Waiting/Called dapat dibatalkan pelanggan dengan alasan wajib, dan staf dapat membatalkan tiket aktif dengan alasan yang diizinkan. `Completed`, `Skipped`, dan `Cancelled` bersifat terminal. Staf dapat melewati (`skip` → `Skipped`) atau memperpanjang satu kali (`extend` +15 menit) tiket `Called` pada atau setelah deadline habis, serta tetap dapat mengonfirmasi kedatangan selama statusnya `Called`. Estimasi dinamis EWMA (`WaitEstimateService`) dihitung dari hingga 10 tiket `Completed` dalam 60 menit terakhir per layanan, dengan fallback nilai awal opsional per layanan bila sampel kurang dari 3.
 
 ## UI dan endpoint
 
-- `/`: registration; `/antrean` POST: issue.
-- `/tiket/{token}`: private status; `/status` suffix: safe JSON; `/batalkan` POST: confirmed cancellation.
-- Suffix `/pilihan` GET menyediakan pilihan tanpa JavaScript; `/ubah-layanan` POST menerima layanan tujuan; `/beri-giliran` POST menerima operation UUID. Token privat dan validasi status tetap wajib. `/batalkan` sekarang juga memerlukan alasan pelanggan yang valid.
-- `/staf/masuk`: login; `/staf`: dashboard; `/staf/status`: authenticated fragment polling.
-- `/antrean/status` GET mengirim jumlah tiket aktif, kuota, status dan alasan per layanan. Pendaftaran memutakhirkan status tanpa mengganti form. `/staf/pengaturan/kuota` POST mengatur kuota tiket dan batas ETA layanan.
-- `/staf/operasional/status` POST mengatur mode Berjalan, Dijeda, atau Ditutup untuk seluruh restoran. Versi mode menolak pengiriman ulang formulir lama setelah mode berubah. `/staf/operasional/jam` POST menyimpan jam penerimaan harian WITA dan batas sebelum tutup. Keduanya memakai autentikasi dan CSRF.
-- `/staf/pengaturan/panggilan-otomatis` POST menyimpan pilihan untuk layanan yang dipilih. Kedua flag di `queue_settings` default nonaktif. Polling dasbor mengirim riwayat pembatalan Called oleh pelanggan dalam fragmen terpisah agar pemberitahuan bisa muncul saat filter sedang diedit.
-- Staff add/call/settings/transitions are authenticated POST routes with CSRF.
+- `/`: halaman pendaftaran pelanggan (`customer.join`); `POST /bahasa`: ganti bahasa pelanggan (`id`/`en`); `POST /antrean`: terbitkan tiket (batas `1–10` orang untuk pelanggan).
+- `GET /antrean/status`: JSON status pendaftaran per layanan (jumlah aktif, kuota, status Buka/Penuh/Dijeda/Tutup, alasan/catatan operasional saat Dijeda/Tutup, serta `reopen_estimate` saat Penuh). Halaman pendaftaran memperbarui status berkala tanpa menghapus isian pelanggan.
+- `/tiket/{token}`: status tiket privat; `/tiket/{token}/status`: JSON aman tanpa nama/telepon/hash (memuat status, posisi, estimasi, `operation_mode`, `operation_reason`, `operation_note`, `paused_at`, `deadline`); `POST /tiket/{token}/batalkan`: pembatalan pelanggan dengan alasan wajib.
+- `GET /tiket/{token}/pilihan`: halaman pilihan pelanggan tanpa JavaScript; `POST /tiket/{token}/ubah-layanan`: pindah layanan (Waiting-only, membuat nomor tujuan baru); `POST /tiket/{token}/beri-giliran`: mundur hingga 3 posisi dalam layanan yang sama (Waiting-only).
+- `/staf/masuk`: login staf; `/staf`: dasbor staf dua tab (`Makan di Tempat` dan `Bawa Pulang`) dengan pencarian sadar-prefiks (`M-…`, `B-…`, atau angka); `GET /staf/status`: polling fragmen papan, pemberitahuan pembatalan, dan `takeaway_capacity`; `GET /staf/ringkasan`: ringkasan jumlah antrean per jam WITA (F11, mendukung HTML/JSON, filter `tanggal`, `queue_type`, dan `semua_jam`).
+- `GET/POST /staf/tambah`: penambahan pelanggan manual oleh staf (mengizinkan rombongan > 10 orang hingga batas penyimpanan `65535`).
+- `POST /staf/panggil`: panggil tiket berikutnya per layanan sesuai FIFO, pratinjau kandidat (`expected_ticket_id`), dan batas kapasitas pemrosesan Bawa Pulang.
+- `POST /staf/tiket/{ticket}/{action}` (`arrive`, `complete`, `cancel`, `skip`, `extend`): transisi tiket terautentikasi dengan CSRF dan `operation_id`.
+- `POST /staf/pengaturan`: nilai awal estimasi tunggu per layanan (`dine_in_seed_minutes`, `takeaway_seed_minutes`).
+- `POST /staf/pengaturan/panggilan-otomatis`: aktif/nonaktif panggilan otomatis per layanan setelah pembatalan pelanggan berstatus `Called` (default nonaktif).
+- `POST /staf/pengaturan/kuota`: kuota tiket aktif (`Waiting + Called + Arrived`) dan batas perkiraan tunggu (`max_eta_minutes`) per layanan.
+- `POST /staf/pengaturan/kapasitas`: batas kapasitas pemrosesan bersamaan Bawa Pulang (`takeaway_processing_capacity`, default kosong/`null`, menghitung `Called + Arrived`).
+- `POST /staf/operasional/status`: mengubah mode `open`, `paused`, atau `closed` seluruh restoran dengan guard `operations_version`, alasan preset wajib (`QueueOperationReason`) saat Jeda/Tutup, dan catatan opsional (`max 160` karakter); alasan dan catatan otomatis dihapus saat kembali `open`.
+- `POST /staf/operasional/jam`: jadwal jam buka/tutup pendaftaran harian WITA dan batas `30–60` menit sebelum tutup.
 
-QueueService memakai pengurutan dan batas hadir yang sama untuk panggilan manual maupun otomatis. Mutex settings dan operation UUID pembatalan mencegah panggilan ulang akibat retry. Saat ada panggilan otomatis, relasi `related_ticket_id` pada event pembatalan menunjuk tiket yang dipanggil dan ada event `auto_call` dengan aktor `system`. Rollback kolom relasi ditolak jika masih menyimpan tautan riwayat tersebut.
+`QueueService` memakai pengurutan, batas hadir (`15` menit Makan di Tempat, `10` menit Bawa Pulang), dan guard kapasitas Bawa Pulang yang sama untuk panggilan manual maupun panggilan otomatis `D05`. Mutex `queue_settings` dan `operation_id` pembatalan mencegah panggilan ganda akibat retry. Saat ada panggilan otomatis, `related_ticket_id` pada event pembatalan menunjuk tiket yang dipanggil dan dicatat event `auto_call` dengan aktor `system`.
 
-Pratinjau staf dan pemanggilan memakai query Waiting dengan urutan `queue_order`, lalu `number`. Form mengikat nomor kandidat melalui ID tiket. Server memeriksa bahwa kandidat masih di urutan pertama sebelum mengubah status, di bawah kunci yang sama dengan pemanggilan biasa. Pemeriksaan kursi tetap dilakukan oleh staf.
+Pratinjau staf dan pemanggilan memakai query Waiting dengan urutan `queue_order`, lalu `number`. Form mengikat kandidat melalui `expected_ticket_id`. Server memeriksa bahwa kandidat masih di urutan pertama sebelum mengubah status, di bawah kunci yang sama dengan pemanggilan biasa. Pemeriksaan kecocokan meja Makan di Tempat tetap dilakukan staf dengan FIFO ketat (D09).
 
-QueueAdmissionService mengelompokkan Waiting, Called dan Arrived sebagai tiket aktif. QueueService memakai kunci singleton sebelum membuat tiket atau mengubah kuota. Pemutaran ulang UUID dilakukan sebelum pemeriksaan kuota. Pendaftaran pelanggan, penambahan staf, dan pindah layanan memakai jalur pembuatan tiket yang sama. Status pendaftaran dihitung saat dibaca, dengan prioritas mode restoran, jam, kuota tiket, lalu batas ETA sebelum pembulatan. Slot dan jam kembali tersedia tanpa job latar belakang.
+`QueueAdmissionService` mengelompokkan `Waiting`, `Called`, dan `Arrived` sebagai tiket aktif. `QueueService` mengunci singleton sebelum membuat tiket atau mengubah kuota. Replay `operation_id` diperiksa sebelum kuota. Pendaftaran pelanggan, penambahan staf, dan pindah layanan memakai jalur pembuatan tiket yang sama. Status pendaftaran dihitung saat dibaca dengan prioritas: mode operasional restoran (`paused`/`closed`), jadwal jam harian (`outside_hours`/`closing_soon`), kuota tiket (`full`), lalu batas ETA sebelum pembulatan (`eta_limit`). Saat `full` atau `eta_limit`, `WaitEstimateService::reopenEstimate()` menghitung perkiraan buka kembali dalam rentang kelipatan 5 menit + perkiraan jam WITA (atau `past_cutoff` jika melampaui batas tutup harian, atau belum dapat diperkirakan jika belum ada laju/nilai awal).
 
-Jeda menyimpan `paused_at` dan tampilan memakai waktu itu sebagai acuan. Transaksi melanjutkan layanan menggeser deadline Called yang belum berakhir saat jeda dimulai. Transaksi penutupan menyimpan satu event `close_cancel` untuk setiap Waiting/Called yang dibatalkan. Keduanya memakai kunci settings → tiket; hanya penyelesaian dan pembatalan yang diizinkan pada tiket yang sesuai saat layanan dijeda. Jadwal harian hanya menahan penerbitan tiket baru.
+Jeda menyimpan `paused_at`, `operation_reason`, dan `operation_note` opsional; tampilan memakai `paused_at` sebagai acuan pembekuan hitung mundur. Melanjutkan layanan menggeser `arrival_deadline` tiket `Called` yang belum berakhir sebesar durasi jeda dan menghapus alasan/catatan jeda. Penutupan membatalkan seluruh `Waiting`/`Called` dengan event `close_cancel` per tiket (`reason = restaurant_closed`) sambil membiarkan tiket `Arrived` diselesaikan. Jadwal harian hanya menahan penerbitan tiket baru tanpa membatalkan tiket yang sudah ada.
 
-Figma join 5:37, waiting 5:81, dashboard 5:121, called 5:221, cancel 5:259, arrived 5:512. Reused visual tokens: ink #17324D, teal #087E8B, pale #E9F5F4, background #F5F8FA. Actual Figma icons are stored under public/design. Forms use semantic HTML, focus outlines, labelled controls, and native dialog confirmation. The dashboard supports several pending arrivals instead of one current-call slot.
-
-Pemisahan dua antrean mengikuti halaman V2 `39:2`: selector `39:19`/`39:72`/`39:125`, status pelanggan `39:178`/`39:309`, serta dasbor staf `35:129`/`35:234`. Komponen pilihan layanan default/selected `39:13`/`39:16` menjadi acuan kartu radio. Jumlah/status ditampilkan dari database, bukan data contoh Figma. Beberapa pending arrival, metrik Hadir, nomor A global dan statistik selesai sejak awal tetap mengikuti perilaku aplikasi yang sudah ada.
-
-Pilihan F12 memperluas dialog pembatalan V2 `39:301`/`39:432` dengan Tetap di antrean, rincian pindah layanan, beri giliran dan pembatalan beralasan. UI menggunakan token warna, tombol, details, select dan dialog native yang sudah dipakai aplikasi. Modal pilihan dan halaman fallback memakai partial Blade yang sama; konfirmasi tetap terpisah agar tindakan/akibatnya jelas. Polling ditunda saat pilihan/konfirmasi terbuka, termasuk respons fetch yang sudah berjalan. Update canvas V2 dan pemeriksaan visual/interaksi browser masih terhalang akses alat; ini rancangan aplikasi tambahan, bukan klaim kesesuaian dengan layout F12 Figma yang sudah terverifikasi.
+Referensi visual Figma: layar awal 5:37, 5:81, 5:121, 5:221, 5:259, 5:512; halaman V2 `39:2` (`39:19`/`39:72`/`39:125`, `39:178`/`39:309`, `35:129`/`35:234`, `39:13`/`39:16`, dialog `39:301`/`39:432`). Token warna: ink `#17324D`, teal `#087E8B`, pale `#E9F5F4`, background `#F5F8FA`; ikon tersimpan di `public/design/`. Konvensi nomor `M-…`/`B-…` telah diaktifkan menggantikan nomor global `A-…` pada 30 November 2026 (D10). Pembaruan kanvas Figma V2 untuk F12/F6/F10/F13 masih terpisah dari implementasi aplikasi.
 
 ## Proteksi dan pengecualian
 
-No public staff registration. Customer token 256-bit, SHA-256 stored, no sequential-number lookup. Ticket pages use private/no-store and no-referrer. Public status JSON omits names and phone. Secrets are excluded from flashed input. Unique operations and lock ordering protect simultaneous actions. Overdue remains manual; empty queue, stale transitions, invalid links, reconnect failures and duplicate submissions have explicit handling.
+Tidak ada registrasi staf publik. Token pelanggan 256-bit, hanya hash SHA-256 yang disimpan, tanpa pencarian berurutan. Halaman tiket memakai `Cache-Control: no-store, private` dan `Referrer-Policy: no-referrer`. JSON status publik tidak memuat nama, nomor telepon, atau hash token. Rahasia dikecualikan dari flashed input. `operation_id` unik dan urutan kunci `queue_settings → queue_tickets` melindungi aksi serentak. Overdue tetap manual; antrean kosong, kandidat panggilan stale, transisi tidak sah, tautan tidak valid, gagal koneksi, dan pengiriman ganda ditangani eksplisit. Catatan tambahan operasional di-escape otomatis oleh Blade dan `textContent` di JavaScript.
 
-
-## Deskripsi use case awal
+## Deskripsi use case
 
 | Use case | Aktor / prasyarat | Alur utama | Pengecualian / hasil |
 | --- | --- | --- | --- |
-| Ambil nomor | Pelanggan, halaman registrasi | Isi nama/jumlah orang, telepon opsional; kirim; sistem memberikan tiket | Isian tidak valid ditolak; retry tidak membuat tiket kedua |
-| Pantau antrean | Pemegang tautan privat | Buka tiket; lihat posisi/status; polling memperbarui informasi | Link invalid 404; koneksi gagal menampilkan status stale |
-| Batalkan sendiri | Pelanggan, Waiting/Called | Buka pilihan; pilih alasan; konfirmasi; nomor keluar dari antrean | Alasan wajib; Cancelled terminal; kembali harus ambil nomor baru |
-| Pindah layanan | Pelanggan, Waiting | Konfirmasi tujuan/nomor baru; tiket asal ditutup dan tiket baru dibuat atomik | Tujuan harus berbeda; retry mengembalikan tautan pengganti yang sama; Called ditolak |
-| Beri giliran | Pelanggan, Waiting | Konfirmasi; lewati hingga tiga Waiting berikutnya pada layanan yang sama | Jika sudah terakhir, penjelasan tanpa perubahan; nomor tetap, retry tidak memindahkan dua kali |
-| Masuk/keluar | Staf dengan akun yang diprovisikan | Login, session baru; logout mengakhiri session | Kredensial salah ditolak; rate limit terpisah dari polling |
-| Tambah pelanggan | Staf login | Isi form yang sama; sistem menambahkan di akhir FIFO | Validasi dan duplicate-submit sama dengan pelanggan |
-| Panggil berikutnya | Staf login, tempat tersedia menurut staf | Sistem mengunci queue, mengambil Waiting paling awal, menyimpan Called dan deadline | Empty result aman untuk retry; Called sebelumnya tetap berlaku |
-| Konfirmasi kedatangan | Staf, Called | Verifikasi orang di lokasi, ubah ke Arrived | Pelanggan terlambat dapat diterima selama tiket masih Called |
-| Selesaikan | Staf, Arrived | Arahkan ke meja lalu tandai Completed | Tidak boleh langsung menyelesaikan Waiting/Called |
-| Batalkan | Staf, tiket aktif | Pilih alasan, konfirmasi, simpan Cancelled | Permintaan pelanggan, gangguan layanan, atau alasan lain |
-| Lewati atau perpanjang batas hadir | Staf, Called pada atau setelah deadline | `skip` mencatat no-show dan menutup tiket sebagai Skipped. `extend` menambah waktu 15 menit sejak keputusan staf dan mempertahankan Called | Kedua aksi memeriksa ulang deadline dengan kunci yang sama seperti check-in. Event `extend` membatasi satu perpanjangan per tiket, dan UUID mencegah eksekusi ulang |
+| Ambil nomor (F1, F2) | Pelanggan, halaman registrasi (`/`), bahasa ID/EN (F9) | Pilih Makan di Tempat atau Bawa Pulang, isi nama, jumlah orang (`1–10`), telepon opsional; kirim; sistem menerbitkan nomor `M-…`/`B-…` | Rombongan > 10 diminta menghubungi staf; layanan Penuh/Dijeda/Tutup menolak dengan alasan atau perkiraan buka kembali; retry tidak membuat tiket kedua |
+| Pantau antrean (F3, F4, F8) | Pemegang tautan privat | Buka `/tiket/{token}`; lihat posisi, jumlah orang di depan, estimasi dinamis EWMA, penanda hampir tiba, hitung mundur saat Dipanggil; polling otomatis | Link invalid 404; koneksi gagal menampilkan status stale; saat Dijeda tampil alasan jeda dan hitung mundur membeku |
+| Batalkan sendiri (F12) | Pelanggan, Waiting/Called | Buka pilihan; pilih alasan wajib; konfirmasi; nomor keluar dari antrean | Alasan wajib; Cancelled terminal; jika Called dan auto-call aktif (serta kapasitas Bawa Pulang tersedia), sistem memanggil tiket berikutnya |
+| Pindah layanan (F12) | Pelanggan, Waiting | Konfirmasi tujuan; tiket asal dibatalkan (`service_switch`) dan tiket baru dibuat di akhir antrean tujuan dengan prefiks tujuan | Tujuan harus berbeda dan tidak penuh/tutup; retry mengembalikan tautan pengganti sama; Called/Dijeda ditolak |
+| Beri giliran (F12) | Pelanggan, Waiting | Konfirmasi; mundur di belakang hingga tiga Waiting berikutnya pada layanan sama | Jika sudah terakhir, penjelasan tanpa perubahan; nomor tetap, retry tidak memindahkan dua kali; Dijeda ditolak |
+| Masuk/keluar | Staf dengan akun terprovisi | Login, session baru; logout mengakhiri session | Kredensial salah ditolak; rate limit terpisah dari polling |
+| Tambah pelanggan | Staf login | Isi form `/staf/tambah` (mendukung rombongan > 10 orang); sistem menambahkan di akhir FIFO layanan | Mengikuti kuota, jam pendaftaran, dan mode operasional yang sama |
+| Panggil berikutnya (F5, F6) | Staf login, mode Berjalan | Sistem mengunci settings, mengecek kandidat (`expected_ticket_id`) dan kapasitas Bawa Pulang (`Called + Arrived`), lalu memanggil Waiting paling awal | Kapasitas Bawa Pulang penuh atau kandidat berubah menolak panggilan tanpa mencatat event; panggilan kosong aman untuk retry |
+| Konfirmasi kedatangan (F6) | Staf, Called, mode Berjalan | Verifikasi pelanggan di lokasi, ubah ke `Arrived` | Pelanggan terlambat tetap dapat diterima selama tiket masih `Called` |
+| Selesaikan (F6) | Staf, Arrived | Selesaikan layanan (`Completed`); membebaskan slot kuota/kapasitas dan masuk sampel EWMA | Tidak boleh langsung menyelesaikan `Waiting`/`Called`; tetap diizinkan saat layanan Dijeda/Ditutup |
+| Lewati atau perpanjang (F7) | Staf, Called pada/setelah deadline, mode Berjalan | `skip` menandai `Skipped` (terminal); `extend` menambah 15 menit satu kali dan mempertahankan `Called` | Ditolak sebelum deadline; perpanjangan kedua ditolak; UUID mencegah eksekusi ulang |
+| Batalkan oleh staf (F7) | Staf, tiket aktif | Pilih alasan wajib, konfirmasi, simpan `Cancelled` | Permintaan pelanggan, gangguan layanan, atau lainnya |
+| Atur kuota, kapasitas, jam, dan mode (F6, F10, F13) | Staf login | Atur kuota tiket/batas ETA per layanan, kapasitas Bawa Pulang, nilai awal ETA, auto-call, jam harian WITA, serta Jeda/Tutup dengan alasan preset + catatan opsional | Versi mode menolak aksi stale; Tutup membatalkan `Waiting`/`Called` dengan riwayat; Buka kembali menghapus alasan/catatan |
 
 ## Activity flow
 
 ```mermaid
 flowchart TD
-    A([Mulai]) --> B[Buka tautan dan isi data]
-    B --> C{Data valid?}
-    C -->|Tidak| B
-    C -->|Ya| D[Terbitkan tiket Waiting]
-    D --> E[Pantau status]
-    E --> F{Pelanggan batal?}
-    F -->|Ya, dikonfirmasi| X[Cancelled]
-    F -->|Tidak| G[Staf memanggil FIFO ketika tempat tersedia]
-    G --> H[Called dan deadline per tiket]
-    H --> I{Pelanggan tiba?}
-    I -->|Ya| J[Staf konfirmasi Arrived]
-    I -->|Belum| K{Batas hadir terlewati?}
-    K -->|Tidak| I
-    K -->|Ya| L{Staf membatalkan?}
-    L -->|Ya| X
-    L -->|Tidak| I
-    J --> M[Arahkan ke meja]
-    M --> N[Completed]
-    X --> Z([Selesai])
-    N --> Z
+    A(["Mulai"]) --> B["Buka tautan / pilih layanan & bahasa"]
+    B --> C{"Status pendaftaran Buka?"}
+    C -->|"Tidak: Penuh / Dijeda / Tutup"| C1["Tampilkan status, alasan atau perkiraan buka kembali"]
+    C1 --> Z(["Selesai"])
+    C -->|Ya| D["Isi nama, jumlah orang (1-10), telepon opsional"]
+    D --> E{"Data valid?"}
+    E -->|Tidak| D
+    E -->|Ya| F["Terbitkan tiket Waiting (M-xxx / B-xxx)"]
+    F --> G["Pantau status & estimasi EWMA"]
+    G --> H{"Ubah atau batalkan tiket?"}
+    H -->|Pindah layanan / Beri giliran| G
+    H -->|Batalkan dengan alasan| X["Cancelled (terminal)"]
+    H -->|Tetap menunggu| I["Staf panggil FIFO (cek meja DI / kapasitas TA)"]
+    I --> J["Called + hitung mundur (15m DI / 10m TA)"]
+    J --> K{"Pelanggan tiba?"}
+    K -->|Ya| L["Staf konfirmasi Arrived"]
+    K -->|Belum| M{"Batas hadir terlewati?"}
+    M -->|Tidak| K
+    M -->|Ya| N{"Keputusan staf?"}
+    N -->|"Perpanjang 15 menit (maks 1x)"| J
+    N -->|Lewati| S["Skipped (terminal)"]
+    N -->|Tunggu / check-in terlambat| L
+    L --> O["Tandai Completed & perbarui sampel EWMA"]
+    X --> Z
+    S --> Z
+    O --> Z
 ```
 
 ## Sequence panggilan dan pembaruan status
@@ -208,22 +330,24 @@ sequenceDiagram
     participant DB as MySQL
     participant P as Halaman pelanggan
     participant CC as CustomerQueueController
-    S->>C: POST call + CSRF + operation UUID
-    C->>Q: callNext(operation, staff)
-    Q->>DB: BEGIN, lock singleton
+    S->>C: POST /staf/panggil + CSRF + queue_type + operation_id + expected_ticket_id
+    C->>Q: callNext(operation, staff, queueType, expectedTicketId)
+    Q->>DB: BEGIN, lock singleton queue_settings
     alt Operation sudah diproses
         DB-->>Q: Event hasil sebelumnya
     else Operation baru
-        Q->>DB: Lock Waiting paling awal
-        Q->>DB: Simpan Called + deadline + event
+        Q->>Q: Cek mode Open & kapasitas Bawa Pulang (Called+Arrived)
+        Q->>DB: Lock Waiting terdepan (queue_order, number)
+        Q->>Q: Verifikasi expected_ticket_id
+        Q->>DB: Simpan Called + deadline (15m/10m) + event
     end
     Q->>DB: COMMIT
     Q-->>C: Tiket atau hasil kosong
-    C-->>S: Dashboard terbaru
-    P->>CC: Poll status dengan tautan privat
-    CC->>DB: Verifikasi token hash, baca status dan posisi Waiting
-    DB-->>CC: Data tiket dan antrean
-    CC-->>P: Payload aman tanpa data pelanggan lain
+    C-->>S: Dasbor terbaru
+    P->>CC: Poll GET /tiket/{token}/status
+    CC->>DB: Verifikasi SHA-256 token, baca status, mode/alasan, dan snapshot EWMA
+    DB-->>CC: Data tiket & antrean layanan terkait
+    CC-->>P: Payload JSON aman tanpa nama/telepon/hash
 ```
 
-Diagram awal ini perlu dipindahkan/ditinjau dalam format presentasi yang sesuai rubrik. Activity dan sequence tidak menggantikan diagram UML use-case formal. Interaksi Figma masih perlu dihubungkan untuk prototype klik.
+Diagram ini merefleksikan implementasi aplikasi saat ini per 2 Desember 2026 (`8c95a04`). Untuk kebutuhan laporan akademik/rubrik, diagram formal (use case, activity, sequence, class, ERD) dan prototype klik Figma tetap perlu disiapkan/disinkronkan pada paket laporan akhir.
