@@ -30,6 +30,42 @@
     let optionsTrigger = null;
     const I18N = window.PBL_I18N || {};
     const t = (key, fallback) => (typeof I18N[key] === 'string' ? I18N[key] : fallback);
+    const SIDEBAR_STATE_KEY = 'pbl_sidebar_collapsed';
+
+    (function setupSidebarToggle() {
+        const staffApp = document.querySelector('.staff-app');
+        const toggle = document.querySelector('[data-sidebar-toggle]');
+        if (!staffApp || !toggle) return;
+
+        const collapsed = () => staffApp.classList.contains('is-sidebar-collapsed');
+        const syncToggle = () => {
+            const isCollapsed = collapsed();
+            const label = isCollapsed
+                ? t('sidebar_toggle_show', 'Tampilkan menu navigasi')
+                : t('sidebar_toggle_hide', 'Sembunyikan menu navigasi');
+            toggle.setAttribute('aria-expanded', String(!isCollapsed));
+            toggle.setAttribute('aria-label', label);
+            toggle.title = label;
+        };
+
+        try {
+            if (localStorage.getItem(SIDEBAR_STATE_KEY) === '1') staffApp.classList.add('is-sidebar-collapsed');
+        } catch {
+            // Storage can be unavailable (private mode, quota); the default state still applies.
+        }
+        syncToggle();
+        requestAnimationFrame(() => staffApp.classList.remove('is-sidebar-init'));
+
+        toggle.addEventListener('click', () => {
+            staffApp.classList.toggle('is-sidebar-collapsed');
+            try {
+                localStorage.setItem(SIDEBAR_STATE_KEY, collapsed() ? '1' : '0');
+            } catch {
+                // Persisting the state is optional.
+            }
+            syncToggle();
+        });
+    })();
 
     function formatEstimate(snapshot, short = true) {
         if (snapshot.estimate_min === null || snapshot.estimate_max === null) {
@@ -175,6 +211,9 @@
     });
 
     document.addEventListener('click', event => {
+        if (event.target.closest('[data-reset-staff-tab]')) {
+            try { sessionStorage.removeItem('staffTab'); } catch {}
+        }
         const openOptions = event.target.closest('[data-open-options]');
         if (openOptions && optionsDialog?.showModal) {
             event.preventDefault();
@@ -234,7 +273,7 @@
             event.preventDefault();
             return;
         }
-        if (form.dataset.confirm && !form.dataset.confirmed) {
+        if (form.dataset.confirm && !form.dataset.confirmed && typeof dialog?.showModal === 'function') {
             event.preventDefault();
             pendingForm = form;
             pendingSubmitter = event.submitter;
@@ -244,7 +283,8 @@
             const confirmation = {
                 change: t('confirm_eyebrow_change', 'KONFIRMASI PERUBAHAN'),
                 skip: t('confirm_eyebrow_skip', 'KONFIRMASI LEWATI ANTREAN'),
-                close: t('confirm_eyebrow_close', 'KONFIRMASI TUTUP LAYANAN')
+                close: t('confirm_eyebrow_close', 'KONFIRMASI TUTUP LAYANAN'),
+                logout: t('confirm_eyebrow_logout', 'KONFIRMASI KELUAR')
             };
             dialog.querySelector('.dialog-eyebrow').textContent = confirmation[form.dataset.confirmKind] || t('confirm_eyebrow_cancel', 'KONFIRMASI PEMBATALAN');
             const confirmButton = document.getElementById('confirm-submit');
@@ -260,7 +300,9 @@
             } else {
                 reasonCopy.textContent = '';
             }
-            dialog.querySelector('[data-close-dialog]').textContent = form.classList.contains('cancel-ticket') ? t('confirm_keep_waiting', 'Tetap menunggu') : t('confirm_back', 'Kembali');
+            dialog.querySelector('[data-close-dialog]').textContent = form.dataset.confirmKind === 'logout'
+                ? t('confirm_stay_signed_in', 'Batal')
+                : (form.classList.contains('cancel-ticket') ? t('confirm_keep_waiting', 'Tetap menunggu') : t('confirm_back', 'Kembali'));
             dialog.showModal();
             return;
         }
@@ -400,6 +442,79 @@
             arrivalHeading.textContent = t('called_expired_heading', 'Hubungi staf di lokasi');
         }
     }
+
+    function setupStaffTabs() {
+        const root = document.querySelector('[data-staff-tabs]');
+        const tabs = Array.from(document.querySelectorAll('[data-staff-tab]'));
+        const panels = root ? Array.from(root.querySelectorAll('[data-tab-panel]')) : [];
+        if (!root || tabs.length === 0 || panels.length === 0) return;
+
+        const panelFor = name => panels.find(panel => panel.dataset.tabPanel === name);
+        const tabFor = name => tabs.find(tab => tab.dataset.staffTab === name);
+        const settingsTabs = tabs.filter(tab => tab.getAttribute('role') === 'tab');
+
+        function activate(name, options = {}) {
+            const target = panelFor(name) || panelFor('queue');
+            if (!target) return;
+            const current = target.dataset.tabPanel;
+            const hasActiveSettingsTab = settingsTabs.some(tab => tab.dataset.staffTab === current);
+            tabs.forEach(tab => {
+                const selected = tab.dataset.staffTab === current;
+                if (tab.classList.contains('sidebar-link')) {
+                    tab.classList.toggle('nav-active', selected);
+                    if (selected) tab.setAttribute('aria-current', 'page');
+                    else tab.removeAttribute('aria-current');
+                } else {
+                    tab.classList.toggle('is-active', selected);
+                    tab.setAttribute('aria-selected', String(selected));
+                    tab.tabIndex = selected || (!hasActiveSettingsTab && tab === settingsTabs[0]) ? 0 : -1;
+                }
+            });
+            panels.forEach(panel => {
+                const active = panel === target;
+                panel.hidden = !active;
+                if (active && !panel.dataset.revealed) {
+                    panel.dataset.revealed = 'true';
+                    panel.querySelectorAll('details.settings-panel').forEach(details => { details.open = true; });
+                }
+            });
+            try { sessionStorage.setItem('staffTab', current); } catch {}
+            if (options.updateHash !== false) history.replaceState(null, '', '#' + current);
+            if (options.focus) tabFor(current)?.focus();
+        }
+
+        tabs.forEach((tab, index) => {
+            tab.addEventListener('click', event => {
+                if (tab.tagName === 'A') {
+                    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+                    event.preventDefault();
+                }
+                activate(tab.dataset.staffTab);
+            });
+            tab.addEventListener('keydown', event => {
+                let next = null;
+                if (event.key === 'ArrowDown' || event.key === 'ArrowRight') next = (index + 1) % tabs.length;
+                else if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') next = (index - 1 + tabs.length) % tabs.length;
+                else if (event.key === 'Home') next = 0;
+                else if (event.key === 'End') next = tabs.length - 1;
+                if (next === null) return;
+                event.preventDefault();
+                activate(tabs[next].dataset.staffTab, { focus: true });
+            });
+        });
+
+        const hash = location.hash.replace(/^#/, '');
+        const serverTab = root.dataset.initialTab;
+        let stored = '';
+        try { stored = sessionStorage.getItem('staffTab') || ''; } catch {}
+        const initial = (serverTab && serverTab !== 'queue' && panelFor(serverTab))
+            ? serverTab
+            : (panelFor(hash) ? hash
+                : (panelFor(stored) ? stored : 'queue'));
+        activate(initial, { updateHash: false });
+    }
+
+    setupStaffTabs();
 
     if (deadlineTimer) {
         updateDeadlines();

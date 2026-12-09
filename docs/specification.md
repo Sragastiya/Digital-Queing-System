@@ -1,13 +1,14 @@
 # Spesifikasi dan catatan keputusan
 
-## Ringkasan jumlah antrean per jam (F11 backend) — 2 Desember 2026
+## Ringkasan jumlah antrean per jam (F11 backend & UI) — 2 Desember 2026
 
-Pengguna menyetujui D13 untuk melengkapi backend F11 (S-PROP-REV p. 19), sementara desain Figma dan tampilan halaman dikerjakan terpisah oleh agen UI/UX:
+Pengguna menyetujui D13 untuk melengkapi F11 (S-PROP-REV p. 19), meliputi backend agregasi dan antarmuka staf pada commit `255053a`:
 
-- **Rute terautentikasi:** `GET /staf/ringkasan` (`staff.summary`) dengan `Cache-Control: no-store, private`; mendukung respons HTML (`staff.summary` placeholder minimal) maupun JSON (`Accept: application/json`).
+- **Rute terautentikasi:** `GET /staf/ringkasan` (`staff.summary`) dengan `Cache-Control: no-store, private`; mendukung respons HTML (`resources/views/staff/summary.blade.php`) maupun JSON (`Accept: application/json`).
 - **Agregasi WITA tanpa migration:** `HourlySummaryService::forDate()` mengonversi tanggal WITA (`Asia/Makassar`) ke rentang UTC yang tepat dan mengelompokkan tiket menurut jam lokal WITA (`00.00`–`24.00`) di PHP agar SQLite dan MySQL identik lintas tengah malam UTC.
 - **Filter dan opsi jam:** mendukung query `tanggal` (`YYYY-MM-DD`, default hari ini WITA), `queue_type` (`dine_in`/`takeaway`, default semua layanan), dan `semua_jam` (`0`/`1`, default hanya menampilkan jam dengan `>= 1` tiket; `semua_jam=1` menampilkan seluruh 24 jam).
 - **Ringkasan bebas PII:** memuat total harian, rincian per layanan (`dine_in`, `takeaway`), total orang, rincian status (`active`, `completed`, `skipped`, `cancelled`), jam tersibuk (`peak_hour` beserta `tied_hours`), dan `bar_percent` per jam tanpa memuat nama, telepon, atau hash token pelanggan.
+- **Antarmuka staf & navigasi:** `layout.blade.php` menambahkan tautan `Ringkasan per jam` (`public/design/summary.svg`) dengan status aktif (`nav-active`, `aria-current="page"`) di samping `Kelola antrean`; `staff/summary.blade.php` menampilkan form filter (`tanggal`, `queue_type`, `semua_jam`) + tautan `Reset`, 4 kartu metrik harian (total antrean/orang, jam tersibuk termasuk kondisi seri, rincian layanan, dan status), tabel distribusi per jam dengan indikator batang CSS murni, serta tampilan kondisi kosong. Frame terpisah F11 pada Figma V2, inspeksi visual browser langsung `390px`/desktop, dan uji ulang MySQL `pbl_testing` masih menunggu sesuai `docs/verification.md`.
 
 ## Alasan jeda/penutupan dan perkiraan buka kembali saat Penuh (F10 & F13) — 30 November 2026
 
@@ -20,15 +21,15 @@ Pengguna menyetujui D12 untuk melengkapi F10 dan F13 (S-PROP-REV §6.2.6 dan Alu
   - Ditampilkan sebagai rentang kelipatan 5 menit beserta perkiraan jam WITA (`wita_window`). Jika laju/nilai awal belum tersedia, sistem menampilkan `Belum dapat diperkirakan` tanpa mengarang angka; jika perkiraan jatuh pada atau setelah batas tutup harian, sistem menandai `past_cutoff` dan menampilkan pemberitahuan terkait.
 - **Migration:** `2026_11_30_000003_add_operation_reasons` menambahkan `operation_reason` dan `operation_note` (nullable) pada `queue_settings`.
 
-## Kapasitas pemrosesan Bawa Pulang (F6 backend) — 30 November 2026
+## Kapasitas pemrosesan Bawa Pulang (F6 backend & UI) — 30 November 2026
 
-Pengguna menyetujui D11 untuk melengkapi backend F6 (S-PROP-REV §6.2.1), sementara antarmuka dasbor dikerjakan terpisah pada sesi UI/UX:
+Pengguna menyetujui D11 untuk melengkapi F6 (S-PROP-REV §6.2.1), meliputi backend pada commit `c4ea723` dan antarmuka dasbor staf pada commit `ddaad59`:
 
 - **FIFO Makan di Tempat tetap ketat:** mengikuti D09, tidak ada bypass rombongan kecil melewati rombongan besar.
 - **Definisi slot kapasitas Bawa Pulang:** tiket Bawa Pulang berstatus `Called` dan `Arrived` dihitung sebagai sedang diproses (memanggil langsung memesan slot agar staf tidak memanggil melebihi kapasitas dapur/kasir). Transisi ke status terminal (`Completed`, `Skipped`, atau `Cancelled`) membebaskan slot.
 - **Nilai awal kosong (`null`):** sistem tidak mengasumsikan kapasitas restoran secara bawaan; staf mengatur atau mengosongkan batas melalui `POST /staf/pengaturan/kapasitas` (`takeaway_processing_capacity`).
 - **Penegakan serentak:** di bawah kunci `queue_settings`, panggilan manual Bawa Pulang ditolak saat `processing_count >= limit`, panggilan otomatis D05 untuk Bawa Pulang ditahan bila kapasitas masih penuh setelah pembatalan, sedangkan replay `operation_id` panggilan yang sudah berhasil serta panggilan Makan di Tempat tidak terpengaruh.
-- **Data tampilan & polling:** `StaffQueueController` mengirimkan `takeawayCapacity` ke view dasbor dan `takeaway_capacity` pada respons JSON `/staf/status` (`available`, `limit`, `processing_count`, `full`) untuk dihubungkan pada tugas UI/UX.
+- **Data tampilan, polling & antarmuka staf:** `StaffQueueController` mengirimkan `takeawayCapacity` ke view dasbor dan `takeaway_capacity` pada respons JSON `/staf/status` (`available`, `limit`, `processing_count`, `full`). `staff/partials/board.blade.php` menampilkan pemakaian slot saat ini dan menonaktifkan tombol panggil Bawa Pulang ketika penuh; `staff/dashboard.blade.php` menyediakan panel pengaturan kapasitas Bawa Pulang beserta penjelasan fungsi batas slot, diverifikasi melalui assertion antarmuka pada `TakeawayCapacityTest` (SQLite `:memory:`). Uji MySQL (`pbl_testing`/`pbl_concurrency`), inspeksi visual browser, dan validasi nilai operasional restoran tetap menunggu.
 - **Migration:** `2026_11_30_000002_add_takeaway_processing_capacity` menambahkan kolom nullable `takeaway_processing_capacity` pada `queue_settings`.
 
 ## Batas jumlah orang dan penomoran M/B per layanan (F2) — 30 November 2026
@@ -111,7 +112,7 @@ Setiap event, termasuk panggilan kosong, menyimpan jenis antrean untuk menjaga r
 
 ## Sumber dan prioritas
 
-Panduan kanonis berada di `D:\ChatGPT\Project Based Learning\AGENTS.md`; lokasi sumber mengikuti `INDEX.md` di direktori tersebut. Untuk lingkup yang berlaku, urutan kewenangan ialah instruksi pengguna/keputusan yang disetujui dengan provenance, perubahan penguji yang penerimaannya terbukti, revisi proposal/laporan yang secara eksplisit diterima atau ditetapkan, lalu referensi historis yang kompatibel. Rincian keputusan dan pertanyaan terbuka mengikuti `DECISIONS.md`. Tidak ada presentasi yang saat ini ditetapkan sebagai sumber otoritatif.
+Panduan kanonis berada di `Z:\Projects\Project Based Learning\AGENTS.md` (`\\TRUENAS\Vault\Projects\Project Based Learning\AGENTS.md`); lokasi sumber mengikuti `INDEX.md` di direktori tersebut. Untuk lingkup yang berlaku, urutan kewenangan ialah instruksi pengguna/keputusan yang disetujui dengan provenance, perubahan penguji yang penerimaannya terbukti, revisi proposal/laporan yang secara eksplisit diterima atau ditetapkan, lalu referensi historis yang kompatibel. Rincian keputusan dan pertanyaan terbuka mengikuti `DECISIONS.md`. Tidak ada presentasi yang saat ini ditetapkan sebagai sumber otoritatif.
 
 INDEX mencatat S-PROP-REV (proposal revisi 29 halaman) sebagai sumber yang tersedia; penerimaan aturan spesifik dan cakupan penggantiannya belum ditetapkan. Keberadaannya tidak menyetujui seluruh usulan. Rubrik mengatur bukti penilaian; Figma menjadi referensi visual, bukan kewenangan aturan bisnis. Implementasi diverifikasi dari kode/schema dan pemeriksaan yang relevan.
 
@@ -154,7 +155,7 @@ Proposal historis S-PROP F2 menyebut nama+jumlah orang; prose menyebut nama+tele
 
 Validasi bersama narasumber batas hadir 15/10 menit, penanganan pelanggan terlambat, beberapa panggilan serentak, tujuan telepon, batas ukuran rombongan, nilai awal ETA, ambang near-turn, dan kebijakan data sebelum penggunaan operasional. Observasi awal dilakukan saat sepi.
 
-F9 antarmuka dwibahasa pelanggan (`id`/`en`) telah diterapkan pada commit `ccea18b` (`SetCustomerLocale`, `lang/{id,en}/queue.php`, `BilingualUiTest`); backend F11 ringkasan per jam tersedia di `GET /staf/ringkasan` sesuai D13 (UI/Figma pada tugas terpisah). F2 (`1–10` pelanggan & nomor `M`/`B`), F6 (kapasitas pemrosesan Bawa Pulang), F10 (mode/jam/alasan operasional), dan F13 (kuota/batas ETA/perkiraan buka kembali) tersedia sesuai D08–D12, dengan nilai parameter operasional tetap menunggu validasi restoran. Tidak termasuk menu, pembayaran, reservasi jauh hari, integrasi kasir, banyak restoran, pemantauan meja otomatis, atau analitik lanjutan.
+F9 antarmuka dwibahasa pelanggan (`id`/`en`) telah diterapkan pada commit `ccea18b` (`SetCustomerLocale`, `lang/{id,en}/queue.php`, `BilingualUiTest`); F11 ringkasan per jam (backend dan UI staf di `GET /staf/ringkasan`) telah diterapkan pada commit `255053a` sesuai D13 (frame Figma V2, pemeriksaan browser langsung, dan uji MySQL masih menunggu). F2 (`1–10` pelanggan & nomor `M`/`B`), F6 (kapasitas pemrosesan Bawa Pulang), F10 (mode/jam/alasan operasional), dan F13 (kuota/batas ETA/perkiraan buka kembali) tersedia sesuai D08–D12, dengan nilai parameter operasional tetap menunggu validasi restoran. Tidak termasuk menu, pembayaran, reservasi jauh hari, integrasi kasir, banyak restoran, pemantauan meja otomatis, atau analitik lanjutan.
 
 ## Tahap berikutnya
 

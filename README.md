@@ -138,7 +138,7 @@ Batas hadir awal adalah 15 menit untuk Makan di Tempat dan 10 menit untuk Bawa P
 
 ## Dokumentasi dan keamanan
 
-Lihat [spesifikasi](docs/specification.md), [rancangan sistem](docs/design.md), dan [catatan verifikasi](docs/verification.md). Panduan kanonis dan sumber akademik berada di `D:\ChatGPT\Project Based Learning`; baca `AGENTS.md`, `INDEX.md`, dan `DECISIONS.md` di sana. Seluruh presentasi bersifat historis dan tidak menjadi sumber otoritatif saat ini. Proposal revisi 29 halaman telah diindeks sebagai sumber tersedia, tetapi tidak menyetujui seluruh aturan usulannya. Direktori `reference/` yang dipensiunkan bukan baseline sumber saat ini.
+Lihat [spesifikasi](docs/specification.md), [rancangan sistem](docs/design.md), dan [catatan verifikasi](docs/verification.md). Panduan kanonis dan sumber akademik berada di `Z:\Projects\Project Based Learning` (`\\TRUENAS\Vault\Projects\Project Based Learning`); baca `AGENTS.md`, `INDEX.md`, dan `DECISIONS.md` di sana. Seluruh presentasi bersifat historis dan tidak menjadi sumber otoritatif saat ini. Proposal revisi 29 halaman telah diindeks sebagai sumber tersedia, tetapi tidak menyetujui seluruh aturan usulannya. Direktori `reference/` yang dipensiunkan bukan baseline sumber saat ini.
 
 Presentasi pada 3 November 2026 merupakan PBL Tahap 1 yang berfokus pada perancangan. Aplikasi yang sudah berjalan tidak berarti seluruh deliverable penilaian atau validasi bersama pihak restoran telah selesai.
 
