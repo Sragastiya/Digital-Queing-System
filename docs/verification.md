@@ -1,5 +1,11 @@
 # Verifikasi dan pekerjaan lanjutan
 
+## Verifikasi UI/UX staf dan pemeriksaan lintas platform (`4029290`) — 21 Desember 2026
+
+- **PHPUnit (`DB_CONNECTION=sqlite DB_DATABASE=:memory: php artisan test --compact`):** **110 pengujian, 1.626 assertion** lulus (`3,58 s`) pada commit `4029290` (sidebar staf dapat dilipat, tab pengaturan staf, dialog konfirmasi keluar, halaman login staf terpusat, serta seluruh regresi F1–F13).
+- **JavaScript & PHP lint:** `node --check public/app.js` lulus (memverifikasi seluruh perubahan JavaScript hingga F10/F13 dan `4029290`); `php -l` pada seluruh berkas PHP di `app/`, `routes/`, `lang/`, dan `database/migrations/` lulus tanpa galat sintaks; `git diff --check` bersih.
+- **Batas verifikasi:** `.env.testing` menunjuk `127.0.0.1:3311` (`pbl_testing`), dan layanan MySQL/MariaDB lokal tidak aktif pada sesi pengujian ini (port `3306`/`3311` tertutup), sehingga suite MySQL (`pbl_testing`), `tests/Support/concurrency.php` (`pbl_concurrency`), penerapan tiga migration `2026_11_30_*` pada database demo MySQL, serta pemeriksaan visual browser langsung (`390px`/desktop) masih menunggu.
+
 ## Ringkasan jumlah antrean per jam (F11 backend & UI) — 2 Desember 2026
 
 - **PHPUnit (`DB_CONNECTION=sqlite DB_DATABASE=:memory: php artisan test --compact`):** **110 pengujian, 1.626 assertion** lulus. Kasus di `HourlySummaryTest` mencakup proteksi autentikasi staf (redirect HTML & 401 JSON), validasi filter `tanggal`/`queue_type`/`semua_jam`, pengelompokan jam WITA lintas batas tengah malam UTC (`23:30 WITA` vs `00:15 WITA`), rincian layanan dan status, deteksi jam tersibuk termasuk kondisi seri (`tied_hours`), tampilan default jam aktif saja vs `semua_jam=1` (24 jam), hari kosong, header `Cache-Control: no-store, private`, tidak adanya PII pelanggan pada HTML maupun JSON, serta assertion antarmuka untuk navigasi sidebar (`Kelola antrean` vs `Ringkasan per jam` beserta `nav-active`/`aria-current="page"`), form filter + tautan `Reset`, 4 kartu metrik, tampilan jam puncak & seri, baris tabel + batang CSS murni, dan kondisi kosong.
@@ -15,7 +21,7 @@
 ## Kapasitas pemrosesan Bawa Pulang (F6 backend) — 30 November 2026
 
 - **PHPUnit (`DB_CONNECTION=sqlite DB_DATABASE=:memory: php artisan test --compact`):** **102 pengujian, 1.359 assertion** lulus. Kasus baru di `TakeawayCapacityTest` menguji hak akses & validasi `POST /staf/pengaturan/kapasitas`, default kosong (`null`), perhitungan slot `Called + Arrived`, penolakan panggilan Bawa Pulang saat penuh tanpa mencatat event, replay panggilan sah, isolasi Makan di Tempat, pembebasan slot pada `complete`/`skip`/`cancel`, penahanan & pengaktifan panggilan otomatis D05 sesuai kapasitas, payload view/`/staf/status`, serta migration up/down terisolasi untuk `2026_11_30_000002_add_takeaway_processing_capacity`.
-- `php -l` pada seluruh berkas PHP yang diubah/ditambah dan `git diff --check` lulus. Tidak ada perubahan pada view Blade, CSS, atau JavaScript (antarmuka dasbor ditunda ke sesi UI/UX tersendiri).
+- `php -l` pada seluruh berkas PHP yang diubah/ditambah dan `git diff --check` lulus. Pada commit backend `c4ea723`, belum ada perubahan pada view Blade, CSS, atau JavaScript (antarmuka dasbor F6 kemudian ditambahkan pada commit `ddaad59` dan diverifikasi melalui assertion antarmuka di `TakeawayCapacityTest` pada rangkaian pengujian 30 Nov, 2 Des, dan 21 Des).
 - **Batas verifikasi:** skrip `tests/Support/concurrency.php` diperbarui dengan skenario balapan panggilan serentak pada slot kapasitas terakhir, tetapi MySQL lokal tidak aktif sehingga suite MySQL (`pbl_testing` dan `pbl_concurrency`) serta penerapan migration pada database demo lokal belum dijalankan.
 
 ## Batas jumlah orang dan penomoran M/B per layanan (F2) — 30 November 2026

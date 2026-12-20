@@ -264,7 +264,7 @@ Pratinjau staf dan pemanggilan memakai query Waiting dengan urutan `queue_order`
 
 Jeda menyimpan `paused_at`, `operation_reason`, dan `operation_note` opsional; tampilan memakai `paused_at` sebagai acuan pembekuan hitung mundur. Melanjutkan layanan menggeser `arrival_deadline` tiket `Called` yang belum berakhir sebesar durasi jeda dan menghapus alasan/catatan jeda. Penutupan membatalkan seluruh `Waiting`/`Called` dengan event `close_cancel` per tiket (`reason = restaurant_closed`) sambil membiarkan tiket `Arrived` diselesaikan. Jadwal harian hanya menahan penerbitan tiket baru tanpa membatalkan tiket yang sudah ada.
 
-Referensi visual Figma: layar awal 5:37, 5:81, 5:121, 5:221, 5:259, 5:512; halaman V2 `39:2` (`39:19`/`39:72`/`39:125`, `39:178`/`39:309`, `35:129`/`35:234`, `39:13`/`39:16`, dialog `39:301`/`39:432`). Token warna: ink `#17324D`, teal `#087E8B`, pale `#E9F5F4`, background `#F5F8FA`; ikon tersimpan di `public/design/`. Konvensi nomor `M-…`/`B-…` telah diaktifkan menggantikan nomor global `A-…` pada 30 November 2026 (D10). Pembaruan kanvas Figma V2 untuk F12/F6/F10/F13 masih terpisah dari implementasi aplikasi.
+Referensi visual Figma: layar awal 5:37, 5:81, 5:121, 5:221, 5:259, 5:512; halaman V2 `39:2` (`39:19`/`39:72`/`39:125`, `39:178`/`39:309`, `35:129`/`35:234`, `39:13`/`39:16`, dialog `39:301`/`39:432`). Token warna aktif pada `public/app.css` (sejak tema `255053a` dan pembaruan UI staf `4029290`: sidebar dapat dilipat, tab pengaturan, dialog konfirmasi keluar, login terpusat): navy `#0f172a`, cyan `#0ea5e9`, coral `#f97316`, ink `#1e293b`, background `#f8fafc` (menggantikan palet teal awal `#17324D`/`#087E8B`/`#E9F5F4`/`#F5F8FA` pada Figma awal); ikon tersimpan di `public/design/`. Konvensi nomor `M-…`/`B-…` telah diaktifkan menggantikan nomor global `A-…` pada 30 November 2026 (D10). Pembaruan kanvas Figma V2 untuk F12/F6/F10/F11/F13 dan tema terbaru masih terpisah dari implementasi aplikasi.
 
 ## Proteksi dan pengecualian
 
@@ -350,4 +350,4 @@ sequenceDiagram
     CC-->>P: Payload JSON aman tanpa nama/telepon/hash
 ```
 
-Diagram ini merefleksikan implementasi aplikasi saat ini per 2 Desember 2026 (`8c95a04`). Untuk kebutuhan laporan akademik/rubrik, diagram formal (use case, activity, sequence, class, ERD) dan prototype klik Figma tetap perlu disiapkan/disinkronkan pada paket laporan akhir.
+Diagram ini merefleksikan implementasi aplikasi per 21 Desember 2026 (`4029290`). Diagram sequence formal presentasi (SD-02 dan SD-03 berpola BCE) telah diekspor pada `A\docs\Deliverables\sequence-diagrams\`, sedangkan diagram formal lain (activity, class diagram Pertemuan 08, ERD) dan sinkronisasi prototype klik Figma tetap perlu dilengkapi untuk paket laporan akhir.
