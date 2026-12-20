@@ -350,4 +350,4 @@ sequenceDiagram
     CC-->>P: Payload JSON aman tanpa nama/telepon/hash
 ```
 
-Diagram ini merefleksikan implementasi aplikasi per 21 Desember 2026 (`4029290`). Diagram sequence formal presentasi (SD-02 dan SD-03 berpola BCE) telah diekspor pada `A\docs\Deliverables\sequence-diagrams\`, sedangkan diagram formal lain (activity, class diagram Pertemuan 08, ERD) dan sinkronisasi prototype klik Figma tetap perlu dilengkapi untuk paket laporan akhir.
+Diagram ini merefleksikan implementasi aplikasi per 21 Desember 2026 (`4029290`). Paket lengkap 5 diagram sequence formal berpola BCE (`SD-01`–`SD-05`) telah diekspor pada `A\docs\Deliverables\sequence-diagrams\`, sedangkan diagram formal lain (activity, class diagram Pertemuan 08, ERD) dan sinkronisasi prototype klik Figma tetap perlu dilengkapi untuk paket laporan akhir.
