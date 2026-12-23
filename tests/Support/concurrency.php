@@ -276,17 +276,21 @@ if (count(array_filter($attempts, fn ($result) => $result === 'rejected')) !== 1
 echo "PASS MySQL: concurrent registrations cannot both claim the last quota slot.\n";
 
 $queue->updateActiveTicketQuota(QueueType::Takeaway, null);
+$issue(QueueType::Takeaway);
+$issue(QueueType::Takeaway);
+$frontTwo = QueueTicket::waitingInCallOrder(QueueType::Takeaway)->limit(2)->get();
 $processingBefore = $queue->takeawayProcessingCount();
 $queue->updateTakeawayProcessingCapacity($processingBefore + 1);
-[$capFirst] = $issue(QueueType::Takeaway);
-[$capSecond] = $issue(QueueType::Takeaway);
 $capCalls = batch([
     ['call', (string) Str::uuid(), (string) $staff->id, 'takeaway'],
     ['call', (string) Str::uuid(), (string) $staff->id, 'takeaway'],
 ]);
+$calledResults = array_values(array_filter($capCalls, fn ($result) => $result !== 'rejected'));
 if (count(array_filter($capCalls, fn ($result) => $result === 'rejected')) !== 1
+    || $calledResults !== [$frontTwo[0]->displayNumber()]
     || $queue->takeawayProcessingCount() !== $processingBefore + 1
-    || ($capFirst->fresh()->status->value === 'called') === ($capSecond->fresh()->status->value === 'called')) {
+    || $frontTwo[0]->fresh()->status->value !== 'called'
+    || $frontTwo[1]->fresh()->status->value !== 'waiting') {
     throw new RuntimeException('Concurrent takeaway calls exceeded the processing capacity limit.');
 }
 $queue->updateTakeawayProcessingCapacity(null);

@@ -570,6 +570,10 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--re
 .operation-reason-copy { margin-top: 8px; font-size: 13px !important; color: #7c2d12 !important; }
 
 .cancel-ticket { margin-top: 20px; }
+.ticket-copy { margin-top: 12px; }
+.copy-status { margin: 8px 0 0; font-size: 12px; font-weight: 600; color: var(--cyan-deep); }
+.copy-status:empty { margin: 0; }
+.copy-status.is-error { color: var(--red); }
 .ticket-help { margin-top: 18px; color: var(--muted); font-size: 12px; }
 .ticket-help summary { min-height: 40px; padding: 8px 0; cursor: pointer; color: var(--cyan-deep); font-weight: 700; }
 .ticket-help p { margin-top: 6px; line-height: 1.55; }
@@ -1490,6 +1494,33 @@ td:first-child { white-space: nowrap; }
     font-size: 13.5px;
 }
 .notice { border: 1px solid #bae6fd; background: var(--cyan-pale); color: #075985; }
+.ticket-link-banner {
+    margin-bottom: 20px;
+    padding: 16px 18px;
+    border: 1px solid #bae6fd;
+    border-left: 4px solid var(--cyan);
+    border-radius: 12px;
+    background: var(--surface);
+    box-shadow: var(--shadow-sm);
+}
+.ticket-link-copy strong { display: block; font-size: 14px; color: var(--ink); }
+.ticket-link-copy p { margin: 4px 0 0; font-size: 12.5px; }
+.ticket-link-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 12px;
+    align-items: center;
+}
+.ticket-link-controls input {
+    flex: 1 1 240px;
+    min-width: 0;
+    margin: 0;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12.5px;
+    background: var(--bg);
+}
+.ticket-link-controls .button { flex: 0 0 auto; white-space: nowrap; }
 .errors { border: 1px solid #fecdd3; background: #fff1f2; color: #be123c; }
 .errors ul { margin: 8px 0 0; padding-left: 20px; }
 
@@ -1683,6 +1714,8 @@ dialog p { margin: 10px 0 18px; color: var(--muted); font-size: 14px; }
     .settings-panel input, .settings-panel select { max-width: 100%; }
     .next-call-card { padding: 18px 16px; }
     .next-call-card form, .next-call-card .button { width: 100%; }
+    .ticket-link-controls input { font-size: 16px; }
+    .ticket-link-controls .button { width: 100%; }
     .operations-action[open] { max-width: 100%; width: 100%; }
     .metrics { gap: 10px; }
     .metric { padding: 15px 16px; }

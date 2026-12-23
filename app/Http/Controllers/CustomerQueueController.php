@@ -32,8 +32,10 @@ class CustomerQueueController extends Controller
         ]);
     }
 
-    public function registrationStatus(QueueAdmissionService $admissions)
+    public function registrationStatus(Request $request, QueueAdmissionService $admissions)
     {
+        $request->headers->set('X-Requested-With', 'XMLHttpRequest');
+
         return response()->json(['services' => $admissions->statuses()])->header('Cache-Control', 'no-store');
     }
 
@@ -94,8 +96,9 @@ class CustomerQueueController extends Controller
             ->header('Cache-Control', 'no-store, private')->header('Referrer-Policy', 'no-referrer');
     }
 
-    public function status(string $token, WaitEstimateService $estimate)
+    public function status(Request $request, string $token, WaitEstimateService $estimate)
     {
+        $request->headers->set('X-Requested-With', 'XMLHttpRequest');
         $ticket = $this->find($token);
 
         $settings = QueueSetting::findOrFail(1);

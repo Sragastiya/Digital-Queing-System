@@ -12,16 +12,6 @@ use Illuminate\Validation\ValidationException;
 
 class QueueAdmissionService
 {
-    private const DESCRIPTION = [
-        'open' => ['Pendaftaran Buka', ''],
-        'full' => ['Pendaftaran Penuh', 'Antrean penuh. Pilih layanan lain atau tunggu pendaftaran dibuka kembali.'],
-        'eta_limit' => ['Pendaftaran Penuh', 'Perkiraan tunggu melebihi batas layanan ini. Pilih layanan lain atau coba lagi nanti.'],
-        'paused' => ['Pendaftaran Dijeda', 'Pendaftaran kedua layanan dijeda sementara.'],
-        'closed' => ['Pendaftaran Ditutup', 'Staf telah menutup pendaftaran kedua layanan.'],
-        'closing_soon' => ['Pendaftaran Ditutup', 'Restoran segera tutup. Pendaftaran baru sudah ditutup.'],
-        'outside_hours' => ['Pendaftaran Ditutup', 'Pendaftaran di luar jam operasional belum tersedia.'],
-    ];
-
     public function __construct(private readonly WaitEstimateService $estimates) {}
     private function activeTickets(): Builder
     {

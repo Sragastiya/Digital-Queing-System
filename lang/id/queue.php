@@ -29,6 +29,11 @@ return [
         'service_disruption' => 'Gangguan layanan',
         'other' => 'Lainnya',
     ],
+    'operation_modes' => [
+        'open' => 'Berjalan',
+        'paused' => 'Dijeda',
+        'closed' => 'Ditutup',
+    ],
     'operation_reasons' => [
         'kitchen_prep' => 'Penyiapan dapur / stok',
         'short_disruption' => 'Gangguan operasional singkat',
@@ -179,6 +184,7 @@ return [
         'joined_at' => 'Terdaftar',
         'save_access_summary' => 'Simpan akses antrean',
         'save_access_copy' => 'Simpan halaman ini sebagai bookmark. Tautan ini bersifat pribadi; siapa pun yang memilikinya dapat melihat dan mengubah tiket Anda. Setelah pindah layanan, simpan tautan tiket baru.',
+        'copy_link' => 'Salin tautan tiket',
         'noscript' => 'Pembaruan otomatis memerlukan JavaScript. Muat ulang halaman untuk memeriksa status terbaru.',
     ],
     'options' => [
@@ -239,6 +245,19 @@ return [
         'switch_service_required' => 'Pilih layanan tujuan.',
         'switch_service_enum' => 'Pilih layanan yang tersedia.',
     ],
+    'errors' => [
+        'request_mismatch' => 'Permintaan tidak cocok. Muat ulang halaman dan coba lagi.',
+        'invalid_queue_type' => 'Pilih jenis antrean yang valid.',
+        'form_expired' => 'Formulir kedaluwarsa. Muat ulang halaman.',
+        'operation_not_running' => 'Antrean :mode. Lanjutkan layanan sebelum melakukan tindakan ini.',
+        'cancel_reason_changed' => 'Alasan pembatalan berubah. Muat ulang halaman.',
+        'status_changed' => 'Status antrean sudah berubah atau tindakan tidak diizinkan. Periksa status terbaru.',
+        'no_followers' => 'Belum ada pelanggan menunggu di belakang Anda. Posisi tidak diubah.',
+        'token_mismatch' => 'Tautan akses tidak cocok dengan tiket.',
+        'switch_destination_changed' => 'Tujuan perpindahan berubah. Muat ulang halaman.',
+        'same_service' => 'Pilih layanan yang berbeda dari tiket saat ini.',
+        'waiting_only' => 'Pindah layanan dan beri giliran hanya tersedia saat masih menunggu. Periksa status terbaru.',
+    ],
     'js' => [
         'locale' => 'id-ID',
         'estimate_unavailable' => 'Belum tersedia',
@@ -287,5 +306,9 @@ return [
         'deadline_expired' => 'Waktu habis. Hubungi staf untuk konfirmasi kedatangan.',
         'deadline_warning' => 'Sisa waktu 5 menit atau kurang. Segera datang.',
         'called_expired_heading' => 'Hubungi staf di lokasi',
+        'link_copied' => 'Tautan disalin',
+        'link_copied_status' => 'Tautan tiket berhasil disalin.',
+        'link_copy_failed' => 'Tidak dapat menyalin otomatis. Salin tautan dari bilah alamat browser.',
+        'link_copy_failed_input' => 'Tidak dapat menyalin otomatis. Tautan sudah dipilih; salin dari kolom di atas.',
     ],
 ];

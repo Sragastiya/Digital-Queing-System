@@ -1,5 +1,20 @@
 # Verifikasi dan pekerjaan lanjutan
 
+## Finalisasi pra-demo: lokalisasi error, salin tautan, perbaikan polling, uji MariaDB, browser, dan seeder demo — 24 Desember 2026
+
+- **Perubahan aplikasi dan pengujian:**
+  - Lokalisasi penuh pesan validasi `QueueService` dan `QueueOperationMode` ke `lang/{id,en}/queue.php` untuk alur pelanggan dwibahasa (`F9`) serta pembersihan konstanta mati `QueueAdmissionService::DESCRIPTION`.
+  - Tombol salin tautan tiket pada halaman tiket aktif (`resources/views/customer/ticket.blade.php`, `public/app.js` dengan fallback `execCommand` untuk demo HTTP LAN dan pemulihan fokus) serta banner tautan tiket privat satu kali tampil setelah penambahan manual staf (`/staf/tambah` → `StaffQueueController`, `resources/views/staff/dashboard.blade.php`, header `Cache-Control: no-store, private` dan `Referrer-Policy: no-referrer`, tanpa menyimpan token mentah di database atau mengeksposnya di `/staf/status`).
+  - Perbaikan bug redirect validasi yang ditemukan saat uji browser langsung: permintaan polling (`/antrean/status`, `/tiket/{token}/status`, `/staf/status`) kini mengirim dan menandai header `X-Requested-With: XMLHttpRequest` agar `StartSession::storeCurrentUrl()` tidak menimpa `_previous.url` ketika halaman memakai `no-referrer`.
+  - Perbaikan assertion FIFO pada skenario kapasitas Bawa Pulang di `tests/Support/concurrency.php` agar memeriksa dua tiket `Waiting` terdepan sesuai `waitingInCallOrder()`.
+  - Penambahan perintah data demo sintetis `php artisan pbl:demo-seed [--fresh] [--save-links]` (`app/Services/DemoQueueSeederService.php`, `routes/console.php`) yang ditolak pada lingkungan `production`, mempertahankan akun staf (`users`), mengaktifkan EWMA dinamis dan ringkasan per jam hari ini, serta tidak mencetak token ke stdout.
+- **PHPUnit SQLite `:memory:` (`DB_CONNECTION=sqlite DB_DATABASE=:memory: DB_URL= php artisan test --compact`):** **117 pengujian, 1.708 assertion** lulus (`7,40 s`).
+- **PHPUnit MariaDB `13.1.2-MariaDB-ubu2604` (`pbl_testing`):** **117 pengujian, 1.708 assertion** lulus (`29,82 s`), memverifikasi seluruh 10 migration domain termasuk tiga migration `2026_11_30_*` (`F2`, `F6`, `F10`/`F13`), `F9`, `F11`, salin tautan, perbaikan polling, dan `pbl:demo-seed`.
+- **Concurrency MariaDB (`php tests/Support/concurrency.php` pada `pbl_concurrency`):** seluruh **7 skenario balapan** lulus (`28 s`), termasuk skenario slot kapasitas pemrosesan terakhir Bawa Pulang dan penutupan restoran serentak dengan pendaftaran.
+- **Pemeriksaan browser langsung (desktop `1280×800` dan mobile `390×844`):** dijalankan terhadap server Laravel sementara dengan database SQLite sekali pakai dan data sintetis (tanpa menyentuh data operasional). Seluruh alur terverifikasi tanpa overflow horizontal, tanpa ikon rusak, dan tanpa error konsol: pendaftaran pelanggan (`ID`/`EN`, EWMA aktif), halaman tiket pelanggan `EN` `390px` (salin tautan, dialog pilihan F12, error `Give turn` berbahasa Inggris pasca-polling), login staf terpusat, dasbor staf (sidebar dapat dilipat, 4 tab pengaturan, dialog konfirmasi keluar, indikator kapasitas Bawa Pulang, tambah manual 12 orang + banner tautan privat satu kali + salin tautan), serta halaman `Ringkasan per jam` (`/staf/ringkasan`, F11).
+- **Lint & kebersihan diff:** `node --check public/app.js`, `php -l` pada seluruh berkas PHP yang diubah/ditambah, dan `git diff --check` lulus bersih.
+- **Batas verifikasi yang tersisa:** validasi parameter operasional bersama pihak restoran (Nasi Pedas Bu Andika), uji black-box formal dan evaluasi kegunaan (SUS) dengan partisipan nyata, sinkronisasi ulang dokumen proposal/diagram formal, serta pembaruan kanvas Figma V2 masih berada di luar cakupan verifikasi kode ini.
+
 ## Verifikasi UI/UX staf dan pemeriksaan lintas platform (`4029290`) — 21 Desember 2026
 
 - **PHPUnit (`DB_CONNECTION=sqlite DB_DATABASE=:memory: php artisan test --compact`):** **110 pengujian, 1.626 assertion** lulus (`3,58 s`) pada commit `4029290` (sidebar staf dapat dilipat, tab pengaturan staf, dialog konfirmasi keluar, halaman login staf terpusat, serta seluruh regresi F1–F13).

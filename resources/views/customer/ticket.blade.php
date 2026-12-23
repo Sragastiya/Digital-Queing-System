@@ -139,6 +139,13 @@
         </dialog>
     @endif
 
+    @unless($isTerminal)
+        <div class="ticket-copy">
+            <button type="button" class="button secondary full" data-copy-link="current" hidden>{{ __('queue.ticket.copy_link') }}</button>
+            <p class="copy-status" data-copy-status role="status" aria-live="polite"></p>
+        </div>
+    @endunless
+
     @if($currentStep !== false)
         <ol class="ticket-progress" aria-label="{{ __('queue.ticket.progress_aria') }}">
             @foreach($steps as $value => $label)

@@ -13,6 +13,19 @@
             $initialTab = 'autocall';
         }
     @endphp
+    @if($createdLink = session('created_ticket_link'))
+        <section class="ticket-link-banner" aria-label="Tautan tiket pelanggan">
+            <div class="ticket-link-copy">
+                <strong>Tautan tiket pribadi · {{ $createdLink['number'] }} ({{ $createdLink['service'] }})</strong>
+                <p class="muted">Tautan ini hanya tampil sekali. Salin dan berikan kepada pelanggan untuk memantau giliran.</p>
+            </div>
+            <div class="ticket-link-controls">
+                <input type="text" readonly value="{{ $createdLink['url'] }}" aria-label="Tautan tiket {{ $createdLink['number'] }}" data-copy-input>
+                <button type="button" class="button secondary" data-copy-link="{{ $createdLink['url'] }}" hidden>Salin tautan</button>
+            </div>
+            <p class="copy-status" data-copy-status role="status" aria-live="polite"></p>
+        </section>
+    @endif
     <section class="staff-cancellations" aria-label="Pembatalan setelah dipanggil">
         <div data-staff-cancellations data-latest-id="{{ $calledCancellations->first()?->id }}" aria-live="polite">
             @include('staff.partials.cancellation-notices')

@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Enums\QueueOperationMode;
+use App\Enums\QueueOperationReason;
 use App\Enums\QueueType;
 use App\Models\User;
 use App\Services\QueueService;
@@ -84,5 +86,83 @@ class BilingualUiTest extends TestCase
             ->assertOk()
             ->assertSee('<html lang="id">', false)
             ->assertSee('Kelola antrean');
+    }
+
+    public function test_queue_service_errors_are_localized_for_english_customers(): void
+    {
+        $queue = app(QueueService::class);
+        $token = bin2hex(random_bytes(32));
+        $ticket = $queue->issue([
+            'queue_type' => QueueType::DineIn->value,
+            'customer_name' => 'Alex',
+            'party_size' => 2,
+        ], $token, (string) Str::uuid());
+
+        $this->withSession(['customer_locale' => 'en'])
+            ->from('/tiket/'.$token)
+            ->post('/tiket/'.$token.'/beri-giliran', ['operation_id' => (string) Str::uuid()])
+            ->assertSessionHasErrors([
+                'action' => 'There are no customers waiting behind you. Your position was not changed.',
+            ]);
+
+        $this->withSession(['customer_locale' => 'en'])
+            ->from('/tiket/'.$token)
+            ->post('/tiket/'.$token.'/ubah-layanan', [
+                'operation_id' => (string) Str::uuid(),
+                'queue_type' => QueueType::DineIn->value,
+            ])
+            ->assertSessionHasErrors([
+                'queue_type' => 'Please choose a different service from your current ticket.',
+            ]);
+
+        $staff = User::factory()->create();
+        $queue->changeOperationMode(QueueOperationMode::Paused, 0, $staff->id, QueueOperationReason::KitchenPrep->value);
+
+        $this->withSession(['customer_locale' => 'en'])
+            ->from('/tiket/'.$token)
+            ->post('/tiket/'.$token.'/beri-giliran', ['operation_id' => (string) Str::uuid()])
+            ->assertSessionHasErrors([
+                'action' => 'Queue is Paused. Service must resume before performing this action.',
+            ]);
+
+        $queue->changeOperationMode(QueueOperationMode::Open, 1, $staff->id);
+        $queue->callNext((string) Str::uuid(), $staff->id, QueueType::DineIn, $ticket->id);
+
+        $this->withSession(['customer_locale' => 'en'])
+            ->from('/tiket/'.$token)
+            ->post('/tiket/'.$token.'/beri-giliran', ['operation_id' => (string) Str::uuid()])
+            ->assertSessionHasErrors([
+                'action' => 'Switching service and giving turn are only available while waiting. Please check the latest status.',
+            ]);
+    }
+
+    public function test_customer_ticket_page_shows_localized_copy_link_button_only_while_active(): void
+    {
+        $queue = app(QueueService::class);
+        $token = bin2hex(random_bytes(32));
+        $ticket = $queue->issue([
+            'queue_type' => QueueType::DineIn->value,
+            'customer_name' => 'Alex',
+            'party_size' => 2,
+        ], $token, (string) Str::uuid());
+
+        $this->get('/tiket/'.$token)
+            ->assertOk()
+            ->assertSee('data-copy-link="current"', false)
+            ->assertSee('Salin tautan tiket');
+
+        $this->withSession(['customer_locale' => 'en'])
+            ->get('/tiket/'.$token)
+            ->assertOk()
+            ->assertSee('data-copy-link="current"', false)
+            ->assertSee('Copy ticket link');
+
+        $queue->transition($ticket, 'cancel', (string) Str::uuid(), null, 'plans_changed');
+
+        $this->withSession(['customer_locale' => 'en'])
+            ->get('/tiket/'.$token)
+            ->assertOk()
+            ->assertDontSee('data-copy-link="current"', false)
+            ->assertDontSee('Copy ticket link');
     }
 }

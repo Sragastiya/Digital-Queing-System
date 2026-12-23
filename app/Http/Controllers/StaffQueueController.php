@@ -91,11 +91,12 @@ class StaffQueueController extends Controller
     {
         return response()->view('staff.dashboard', $this->data($request) + [
             'calledCancellations' => $this->recentCalledCancellations(),
-        ])->header('Cache-Control', 'no-store, private');
+        ])->header('Cache-Control', 'no-store, private')->header('Referrer-Policy', 'no-referrer');
     }
 
     public function poll(Request $request)
     {
+        $request->headers->set('X-Requested-With', 'XMLHttpRequest');
         $data = $this->data($request);
         $cancellations = $this->recentCalledCancellations();
 
@@ -150,7 +151,13 @@ class StaffQueueController extends Controller
         $data = $request->validated();
         $ticket = $queue->issue($data, $data['access_token'], $data['operation_id'], $request->user()->id);
 
-        return redirect()->route('staff.index', ['queue_type' => $ticket->queue_type->value])->with('notice', $ticket->displayNumber().' ditambahkan ke antrean '.$ticket->queue_type->label().'.');
+        return redirect()->route('staff.index', ['queue_type' => $ticket->queue_type->value])
+            ->with('notice', $ticket->displayNumber().' ditambahkan ke antrean '.$ticket->queue_type->label().'.')
+            ->with('created_ticket_link', [
+                'number' => $ticket->displayNumber(),
+                'service' => $ticket->queue_type->label(),
+                'url' => route('ticket.show', ['token' => $data['access_token']]),
+            ]);
     }
 
     public function call(Request $request, QueueService $queue)

@@ -30,7 +30,41 @@
     let optionsTrigger = null;
     const I18N = window.PBL_I18N || {};
     const t = (key, fallback) => (typeof I18N[key] === 'string' ? I18N[key] : fallback);
+    const copyTimers = new WeakMap();
     const SIDEBAR_STATE_KEY = 'pbl_sidebar_collapsed';
+
+    document.querySelectorAll('[data-copy-link][hidden]').forEach(button => { button.hidden = false; });
+
+    async function copyText(text) {
+        if (navigator.clipboard?.writeText) {
+            try {
+                await navigator.clipboard.writeText(text);
+                return true;
+            } catch {
+                // Fall back to execCommand when clipboard permission or secure context is unavailable.
+            }
+        }
+        const prevFocus = document.activeElement;
+        const area = document.createElement('textarea');
+        try {
+            area.value = text;
+            area.setAttribute('readonly', '');
+            area.style.position = 'fixed';
+            area.style.left = '-9999px';
+            area.style.top = '0';
+            document.body.appendChild(area);
+            area.select();
+            area.setSelectionRange(0, text.length);
+            return document.execCommand('copy');
+        } catch {
+            return false;
+        } finally {
+            if (area.parentNode) area.parentNode.removeChild(area);
+            if (prevFocus && prevFocus.isConnected && typeof prevFocus.focus === 'function') {
+                prevFocus.focus({ preventScroll: true });
+            }
+        }
+    }
 
     (function setupSidebarToggle() {
         const staffApp = document.querySelector('.staff-app');
@@ -252,6 +286,48 @@
             else form.requestSubmit();
         }
         if (event.target.closest('[data-refresh]')) poll(true);
+
+        const copyInput = event.target.closest('[data-copy-input]');
+        if (copyInput && typeof copyInput.select === 'function') {
+            copyInput.select();
+        }
+
+        const copyButton = event.target.closest('[data-copy-link]');
+        if (copyButton) {
+            const target = copyButton.dataset.copyLink === 'current'
+                ? location.origin + location.pathname
+                : copyButton.dataset.copyLink;
+            const container = copyButton.closest('.ticket-copy, .ticket-link-banner');
+            const status = container?.querySelector('[data-copy-status]');
+            copyText(target).then(ok => {
+                if (ok) {
+                    if (!copyButton.dataset.copyDefault) copyButton.dataset.copyDefault = copyButton.textContent;
+                    copyButton.textContent = t('link_copied', 'Tautan disalin');
+                    clearTimeout(copyTimers.get(copyButton));
+                    copyTimers.set(copyButton, setTimeout(() => {
+                        if (copyButton.dataset.copyDefault) copyButton.textContent = copyButton.dataset.copyDefault;
+                    }, 2500));
+                    if (status) {
+                        status.classList.remove('is-error');
+                        status.textContent = '';
+                        status.textContent = t('link_copied_status', 'Tautan tiket berhasil disalin.');
+                    }
+                } else {
+                    const input = container?.querySelector('[data-copy-input]');
+                    if (input) {
+                        input.focus();
+                        input.select();
+                    }
+                    if (status) {
+                        status.classList.add('is-error');
+                        status.textContent = '';
+                        status.textContent = input
+                            ? t('link_copy_failed_input', 'Tidak dapat menyalin otomatis. Tautan sudah dipilih; salin dari kolom di atas.')
+                            : t('link_copy_failed', 'Tidak dapat menyalin otomatis. Salin tautan dari bilah alamat browser.');
+                    }
+                }
+            });
+        }
     });
 
     dialog?.addEventListener('close', () => {
@@ -353,7 +429,7 @@
         if (manual) setIndicator(t('refreshing', 'Memperbarui status…'));
         try {
             const response = await fetch(pollingUrl, {
-                headers: { Accept: 'application/json' },
+                headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
                 cache: 'no-store',
                 signal: AbortSignal.timeout(8000)
             });

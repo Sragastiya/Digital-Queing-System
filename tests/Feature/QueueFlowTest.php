@@ -222,4 +222,79 @@ class QueueFlowTest extends TestCase
         $this->assertStringContainsString(e(route('staff.index', ['queue_type' => 'dine_in', 'q' => 'Pelanggan', 'status' => 'waiting', 'page' => 2])), $html);
         $this->assertStringNotContainsString('/staf/status?', $html);
     }
+
+    public function test_staff_manual_add_flashes_one_time_private_ticket_link(): void
+    {
+        $staff = $this->staff();
+        $token = bin2hex(random_bytes(32));
+        $expectedUrl = route('ticket.show', ['token' => $token]);
+
+        $response = $this->actingAs($staff)
+            ->post('/staf/tambah', [
+                'queue_type' => QueueType::DineIn->value,
+                'customer_name' => 'Rombongan Besar',
+                'party_size' => 14,
+                'phone' => null,
+                'access_token' => $token,
+                'operation_id' => (string) Str::uuid(),
+            ])
+            ->assertRedirect(route('staff.index', ['queue_type' => QueueType::DineIn->value]));
+
+        $dashboard = $this->actingAs($staff)->get($response->headers->get('Location'));
+        $dashboard->assertOk()
+            ->assertHeader('Referrer-Policy', 'no-referrer')
+            ->assertSee('Tautan tiket pribadi · M-001 (Makan di Tempat)')
+            ->assertSee('data-copy-link="'.$expectedUrl.'"', false)
+            ->assertSee('value="'.$expectedUrl.'"', false);
+        $cacheControl = (string) $dashboard->headers->get('Cache-Control');
+        $this->assertStringContainsString('no-store', $cacheControl);
+        $this->assertStringContainsString('private', $cacheControl);
+
+        // One-time flash disappears on the next dashboard load and never leaks into polling.
+        $this->actingAs($staff)->get('/staf')
+            ->assertOk()
+            ->assertDontSee($expectedUrl)
+            ->assertDontSee('Tautan tiket pribadi');
+
+        $poll = $this->actingAs($staff)->get('/staf/status?queue_type=dine_in')->assertOk();
+        $this->assertStringNotContainsString($token, (string) $poll->getContent());
+        $this->assertStringNotContainsString($expectedUrl, (string) $poll->getContent());
+
+        // The provided private link opens the created ticket.
+        $this->get('/tiket/'.$token)
+            ->assertOk()
+            ->assertSee('Rombongan Besar')
+            ->assertSee('M-001');
+    }
+
+    public function test_polling_endpoints_do_not_overwrite_previous_url_for_validation_redirects(): void
+    {
+        // Customer join page + /antrean/status poll -> validation error returns to /
+        $this->get('/')->assertOk();
+        $this->get('/antrean/status')->assertOk();
+        $this->post('/antrean', [
+            'queue_type' => QueueType::DineIn->value,
+            'customer_name' => 'Grup Besar',
+            'party_size' => 12,
+            'access_token' => bin2hex(random_bytes(32)),
+            'operation_id' => (string) Str::uuid(),
+        ])->assertRedirect(route('home'))->assertSessionHasErrors('party_size');
+
+        // Customer ticket page + /tiket/{token}/status poll -> validation error returns to /tiket/{token}
+        [$ticket, $token] = $this->issue('Surya');
+        $this->get('/tiket/'.$token)->assertOk();
+        $this->get('/tiket/'.$token.'/status')->assertOk();
+        $this->post('/tiket/'.$token.'/beri-giliran', [
+            'operation_id' => (string) Str::uuid(),
+        ])->assertRedirect(route('ticket.show', ['token' => $token]))->assertSessionHasErrors('action');
+
+        // Staff dashboard + /staf/status poll -> validation error returns to /staf
+        $staff = $this->staff();
+        $this->actingAs($staff)->get('/staf')->assertOk();
+        $this->actingAs($staff)->get('/staf/status?queue_type=dine_in')->assertOk();
+        $this->actingAs($staff)->post('/staf/pengaturan/kuota', [
+            'queue_type' => QueueType::DineIn->value,
+            'active_ticket_quota' => 0,
+        ])->assertRedirect(route('staff.index'))->assertSessionHasErrors('active_ticket_quota');
+    }
 }

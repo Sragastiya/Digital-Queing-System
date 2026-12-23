@@ -29,6 +29,11 @@ return [
         'service_disruption' => 'Service disruption',
         'other' => 'Other',
     ],
+    'operation_modes' => [
+        'open' => 'Running',
+        'paused' => 'Paused',
+        'closed' => 'Closed',
+    ],
     'operation_reasons' => [
         'kitchen_prep' => 'Kitchen preparation / restocking',
         'short_disruption' => 'Short operational disruption',
@@ -179,6 +184,7 @@ return [
         'joined_at' => 'Joined',
         'save_access_summary' => 'Save queue access',
         'save_access_copy' => 'Bookmark this page. This link is private; anyone with it can view and modify your ticket. After switching service, save the new ticket link.',
+        'copy_link' => 'Copy ticket link',
         'noscript' => 'Auto-refresh requires JavaScript. Reload the page to check the latest status.',
     ],
     'options' => [
@@ -239,6 +245,19 @@ return [
         'switch_service_required' => 'Please choose a destination service.',
         'switch_service_enum' => 'Please choose an available service.',
     ],
+    'errors' => [
+        'request_mismatch' => 'Request does not match. Reload the page and try again.',
+        'invalid_queue_type' => 'Please select a valid queue type.',
+        'form_expired' => 'This form has expired. Please reload the page.',
+        'operation_not_running' => 'Queue is :mode. Service must resume before performing this action.',
+        'cancel_reason_changed' => 'Cancellation reason changed. Please reload the page.',
+        'status_changed' => 'Queue status has changed or this action is not allowed. Please check the latest status.',
+        'no_followers' => 'There are no customers waiting behind you. Your position was not changed.',
+        'token_mismatch' => 'Access link does not match this ticket.',
+        'switch_destination_changed' => 'Service switch destination changed. Please reload the page.',
+        'same_service' => 'Please choose a different service from your current ticket.',
+        'waiting_only' => 'Switching service and giving turn are only available while waiting. Please check the latest status.',
+    ],
     'js' => [
         'locale' => 'en-US',
         'estimate_unavailable' => 'Not available yet',
@@ -287,5 +306,9 @@ return [
         'deadline_expired' => 'Time is up. Contact staff to confirm your arrival.',
         'deadline_warning' => '5 minutes or less remaining. Please arrive soon.',
         'called_expired_heading' => 'Contact staff on site',
+        'link_copied' => 'Link copied',
+        'link_copied_status' => 'Ticket link copied to clipboard.',
+        'link_copy_failed' => 'Could not copy automatically. Copy the link from your browser address bar.',
+        'link_copy_failed_input' => 'Could not copy automatically. The link is selected; copy it from the box above.',
     ],
 ];

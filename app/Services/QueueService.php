@@ -34,7 +34,7 @@ class QueueService
     {
         $event = QueueEvent::where('operation_id', $operation)->first();
         if ($event && ($event->action !== $action || $event->actor !== $actor || $event->user_id !== $user || $event->queue_type !== $queueType || ($ticket !== null && $event->queue_ticket_id !== $ticket))) {
-            throw ValidationException::withMessages(['action' => 'Permintaan tidak cocok. Muat ulang halaman dan coba lagi.']);
+            throw ValidationException::withMessages(['action' => __('queue.errors.request_mismatch')]);
         }
 
         return $event;
@@ -68,7 +68,7 @@ class QueueService
         $type = $data['queue_type'] ?? null;
         $queueType = $type instanceof QueueType ? $type : (is_string($type) ? QueueType::tryFrom($type) : null);
         if (! $queueType) {
-            throw ValidationException::withMessages(['queue_type' => 'Pilih jenis antrean yang valid.']);
+            throw ValidationException::withMessages(['queue_type' => __('queue.errors.invalid_queue_type')]);
         }
 
         return DB::transaction(function () use ($data, $token, $operation, $staff, $queueType) {
@@ -78,7 +78,7 @@ class QueueService
                 $ticket = $event->ticket;
                 // Registration retries must possess the same access secret, not just a UUID.
                 if (! $ticket || ! hash_equals($ticket->access_token_hash, hash('sha256', $token))) {
-                    throw ValidationException::withMessages(['action' => 'Formulir kedaluwarsa. Muat ulang halaman.']);
+                    throw ValidationException::withMessages(['action' => __('queue.errors.form_expired')]);
                 }
 
                 return $ticket;
@@ -267,7 +267,7 @@ class QueueService
     private function requireRunning(QueueSetting $settings): void
     {
         if ($settings->operationMode() !== QueueOperationMode::Open) {
-            throw ValidationException::withMessages(['action' => 'Antrean '.$settings->operationMode()->label().'. Lanjutkan layanan sebelum melakukan tindakan ini.']);
+            throw ValidationException::withMessages(['action' => __('queue.errors.operation_not_running', ['mode' => $settings->operationMode()->label()])]);
         }
     }
 
@@ -295,7 +295,7 @@ class QueueService
     public function transition(QueueTicket $ticket, string $action, string $operation, ?int $staff, ?string $reason = null): QueueTicket
     {
         if ($action === 'cancel' && ! $staff && ! CustomerCancellationReason::tryFrom($reason ?? '')) {
-            throw ValidationException::withMessages(['reason' => 'Pilih alasan pembatalan yang tersedia.']);
+            throw ValidationException::withMessages(['reason' => __('queue.validation.cancel_reason_enum')]);
         }
         return DB::transaction(function () use ($ticket, $action, $operation, $staff, $reason) {
             $settings = $this->settings();
@@ -306,7 +306,7 @@ class QueueService
             $actor = $staff ? 'staff' : 'customer';
             if ($event = $this->replay($operation, $action, $actor, $staff, $queueType, $ticket->id)) {
                 if ($action === 'cancel' && $event->reason !== $reason) {
-                    throw ValidationException::withMessages(['action' => 'Alasan pembatalan berubah. Muat ulang halaman.']);
+                    throw ValidationException::withMessages(['action' => __('queue.errors.cancel_reason_changed')]);
                 }
 
                 return $event->ticket;
@@ -323,7 +323,7 @@ class QueueService
                 default => false,
             };
             if (! $allowed) {
-                throw ValidationException::withMessages(['action' => 'Status antrean sudah berubah atau tindakan tidak diizinkan. Periksa status terbaru.']);
+                throw ValidationException::withMessages(['action' => __('queue.errors.status_changed')]);
             }
             $now = now()->toImmutable();
             if (in_array($action, ['skip', 'extend'], true) && ! $ticket->arrivalWindowExpired($now)) {
@@ -373,7 +373,7 @@ class QueueService
             $followers = QueueTicket::where('queue_type', $ticket->queue_type)->where('status', TicketStatus::Waiting)
                 ->where('queue_order', '>', $ticket->queue_order)->orderBy('queue_order')->orderBy('number')->limit(3)->lockForUpdate()->get();
             if ($followers->isEmpty()) {
-                throw ValidationException::withMessages(['action' => 'Belum ada pelanggan menunggu di belakang Anda. Posisi tidak diubah.']);
+                throw ValidationException::withMessages(['action' => __('queue.errors.no_followers')]);
             }
             // Rotate existing slots: ticket numbers and the other service remain untouched.
             $slot = $ticket->queue_order;
@@ -395,21 +395,21 @@ class QueueService
             $settings = $this->settings();
             $ticket = QueueTicket::whereKey($ticket->id)->lockForUpdate()->firstOrFail();
             if (! hash_equals($ticket->access_token_hash, hash('sha256', $sourceToken))) {
-                throw ValidationException::withMessages(['action' => 'Tautan akses tidak cocok dengan tiket.']);
+                throw ValidationException::withMessages(['action' => __('queue.errors.token_mismatch')]);
             }
             // Recover the same private redirect on retries; never store the plaintext secret.
             $token = $this->transferToken($sourceToken, $operation);
             if ($event = $this->replay($operation, 'switch_service', 'customer', null, $ticket->queue_type, $ticket->id)) {
                 $replacement = $event->relatedTicket;
                 if (! $replacement || $replacement->queue_type !== $destination || ! hash_equals($replacement->access_token_hash, hash('sha256', $token))) {
-                    throw ValidationException::withMessages(['action' => 'Tujuan perpindahan berubah. Muat ulang halaman.']);
+                    throw ValidationException::withMessages(['action' => __('queue.errors.switch_destination_changed')]);
                 }
 
                 return ['ticket' => $replacement, 'token' => $token];
             }
             $this->requireWaiting($ticket);
             if ($destination === $ticket->queue_type) {
-                throw ValidationException::withMessages(['queue_type' => 'Pilih layanan yang berbeda dari tiket saat ini.']);
+                throw ValidationException::withMessages(['queue_type' => __('queue.errors.same_service')]);
             }
             $replacement = $this->createTicket($settings, $ticket->only(['customer_name', 'party_size', 'phone']), $token, $destination);
             $ticket->update(['status' => TicketStatus::Cancelled, 'cancelled_at' => now(), 'cancellation_reason' => 'service_switch']);
@@ -432,7 +432,7 @@ class QueueService
     private function requireWaiting(QueueTicket $ticket): void
     {
         if ($ticket->status !== TicketStatus::Waiting) {
-            throw ValidationException::withMessages(['action' => 'Pindah layanan dan beri giliran hanya tersedia saat masih menunggu. Periksa status terbaru.']);
+            throw ValidationException::withMessages(['action' => __('queue.errors.waiting_only')]);
         }
     }
 }

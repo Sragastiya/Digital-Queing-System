@@ -10,10 +10,6 @@ enum QueueOperationMode: string
 
     public function label(): string
     {
-        return match ($this) {
-            self::Open => 'Berjalan',
-            self::Paused => 'Dijeda',
-            self::Closed => 'Ditutup',
-        };
+        return __('queue.operation_modes.'.$this->value);
     }
 }
