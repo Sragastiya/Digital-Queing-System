@@ -34,6 +34,9 @@
                 <a class="sidebar-link{{ request()->routeIs('staff.summary') ? ' nav-active' : '' }}" href="{{ route('staff.summary') }}" @if(request()->routeIs('staff.summary')) aria-current="page" @endif title="Ringkasan per jam">
                     <img src="{{ asset('design/summary.svg') }}" alt=""> <span class="nav-label">Ringkasan per jam</span>
                 </a>
+                <a class="sidebar-link{{ request()->routeIs('staff.qr') ? ' nav-active' : '' }}" href="{{ route('staff.qr') }}" @if(request()->routeIs('staff.qr')) aria-current="page" @endif title="Kode QR pendaftaran">
+                    <img src="{{ asset('design/qr.svg') }}" alt=""> <span class="nav-label">Kode QR</span>
+                </a>
             </div>
             @if(request()->routeIs('staff.index'))
                 <span class="nav-section-label">Pengaturan</span>

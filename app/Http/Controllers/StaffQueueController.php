@@ -12,6 +12,7 @@ use App\Models\QueueEvent;
 use App\Models\QueueSetting;
 use App\Models\QueueTicket;
 use App\Services\HourlySummaryService;
+use App\Services\QrCodeService;
 use App\Services\QueueAdmissionService;
 use App\Services\QueueService;
 use Illuminate\Database\Eloquent\Collection;
@@ -134,6 +135,86 @@ class StaffQueueController extends Controller
             'summary' => $summary,
             'queueTypes' => QueueType::cases(),
         ])->header('Cache-Control', 'no-store, private');
+    }
+
+    public function qr(Request $request, QrCodeService $qr)
+    {
+        $defaultUrl = $qr->defaultOriginUrl($request);
+        $rawUrl = $request->query('url');
+        $customInput = '';
+        $targetUrl = $defaultUrl;
+        $urlError = null;
+
+        if ($rawUrl !== null && ! is_string($rawUrl)) {
+            $urlError = 'Format alamat pendaftaran tidak valid.';
+        } elseif (is_string($rawUrl)) {
+            $customInput = trim($rawUrl);
+            if ($customInput !== '') {
+                try {
+                    $targetUrl = $qr->normalizeRegistrationUrl($customInput);
+                } catch (\InvalidArgumentException $e) {
+                    $urlError = $e->getMessage();
+                }
+            }
+        }
+
+        $isCustomUrl = $urlError === null && $targetUrl !== $defaultUrl;
+        $svg = $qr->toSvg(
+            $targetUrl,
+            quietZone: 4,
+            ariaLabel: 'Kode QR pendaftaran antrean '.$targetUrl,
+        );
+
+        return response()->view('staff.qr', [
+            'targetUrl' => $targetUrl,
+            'defaultUrl' => $defaultUrl,
+            'displayUrl' => rtrim($targetUrl, '/'),
+            'inputUrl' => $urlError !== null ? $customInput : $targetUrl,
+            'urlError' => $urlError,
+            'isCustomUrl' => $isCustomUrl,
+            'isLocalhost' => $qr->isLocalhostUrl($targetUrl),
+            'qrSvg' => $svg,
+        ])->header('Cache-Control', 'no-store, private')->header('Referrer-Policy', 'no-referrer');
+    }
+
+    public function qrSvg(Request $request, QrCodeService $qr)
+    {
+        $errorHeaders = [
+            'Content-Type' => 'text/plain; charset=UTF-8',
+            'Cache-Control' => 'no-store, private',
+            'Referrer-Policy' => 'no-referrer',
+            'X-Content-Type-Options' => 'nosniff',
+        ];
+
+        $defaultUrl = $qr->defaultOriginUrl($request);
+        $rawUrl = $request->query('url');
+        if ($rawUrl !== null && ! is_string($rawUrl)) {
+            return response('Format alamat pendaftaran tidak valid.', 422, $errorHeaders);
+        }
+
+        $customInput = is_string($rawUrl) ? trim($rawUrl) : '';
+
+        try {
+            $targetUrl = $customInput !== ''
+                ? $qr->normalizeRegistrationUrl($customInput)
+                : $defaultUrl;
+        } catch (\InvalidArgumentException $e) {
+            return response($e->getMessage(), 422, $errorHeaders);
+        }
+
+        $svg = $qr->toSvg(
+            $targetUrl,
+            quietZone: 4,
+            ariaLabel: 'Kode QR pendaftaran antrean '.$targetUrl,
+        );
+
+        return response($svg, 200, [
+            'Content-Type' => 'image/svg+xml; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="qr-antrean-bu-andika.svg"',
+            'Cache-Control' => 'no-store, private',
+            'Referrer-Policy' => 'no-referrer',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
     public function create(Request $request)

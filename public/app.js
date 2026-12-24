@@ -33,7 +33,7 @@
     const copyTimers = new WeakMap();
     const SIDEBAR_STATE_KEY = 'pbl_sidebar_collapsed';
 
-    document.querySelectorAll('[data-copy-link][hidden]').forEach(button => { button.hidden = false; });
+    document.querySelectorAll('[data-copy-link][hidden], [data-print-page][hidden]').forEach(button => { button.hidden = false; });
 
     async function copyText(text) {
         if (navigator.clipboard?.writeText) {
@@ -287,6 +287,11 @@
         }
         if (event.target.closest('[data-refresh]')) poll(true);
 
+        if (event.target.closest('[data-print-page]')) {
+            window.print();
+            return;
+        }
+
         const copyInput = event.target.closest('[data-copy-input]');
         if (copyInput && typeof copyInput.select === 'function') {
             copyInput.select();
@@ -297,8 +302,9 @@
             const target = copyButton.dataset.copyLink === 'current'
                 ? location.origin + location.pathname
                 : copyButton.dataset.copyLink;
-            const container = copyButton.closest('.ticket-copy, .ticket-link-banner');
+            const container = copyButton.closest('.ticket-copy, .ticket-link-banner, .qr-copy-box');
             const status = container?.querySelector('[data-copy-status]');
+            const successText = copyButton.dataset.copyStatusText || t('link_copied_status', 'Tautan tiket berhasil disalin.');
             copyText(target).then(ok => {
                 if (ok) {
                     if (!copyButton.dataset.copyDefault) copyButton.dataset.copyDefault = copyButton.textContent;
@@ -310,7 +316,7 @@
                     if (status) {
                         status.classList.remove('is-error');
                         status.textContent = '';
-                        status.textContent = t('link_copied_status', 'Tautan tiket berhasil disalin.');
+                        status.textContent = successText;
                     }
                 } else {
                     const input = container?.querySelector('[data-copy-input]');
@@ -321,9 +327,10 @@
                     if (status) {
                         status.classList.add('is-error');
                         status.textContent = '';
-                        status.textContent = input
-                            ? t('link_copy_failed_input', 'Tidak dapat menyalin otomatis. Tautan sudah dipilih; salin dari kolom di atas.')
-                            : t('link_copy_failed', 'Tidak dapat menyalin otomatis. Salin tautan dari bilah alamat browser.');
+                        status.textContent = copyButton.dataset.copyErrorText
+                            || (input
+                                ? t('link_copy_failed_input', 'Tidak dapat menyalin otomatis. Tautan sudah dipilih; salin dari kolom di atas.')
+                                : t('link_copy_failed', 'Tidak dapat menyalin otomatis. Salin tautan dari bilah alamat browser.'));
                     }
                 }
             });

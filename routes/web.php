@@ -24,6 +24,8 @@ Route::middleware('auth')->prefix('staf')->name('staff.')->group(function () {
     Route::get('/', [StaffQueueController::class, 'index'])->name('index');
     Route::get('/status', [StaffQueueController::class, 'poll'])->name('poll');
     Route::get('/ringkasan', [StaffQueueController::class, 'summary'])->name('summary');
+    Route::get('/qr', [StaffQueueController::class, 'qr'])->name('qr');
+    Route::get('/qr/svg', [StaffQueueController::class, 'qrSvg'])->name('qr.download');
     Route::get('/tambah', [StaffQueueController::class, 'create'])->name('create');
     Route::post('/tambah', [StaffQueueController::class, 'store'])->name('store');
     Route::post('/panggil', [StaffQueueController::class, 'call'])->name('call');
