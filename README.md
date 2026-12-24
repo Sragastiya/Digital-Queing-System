@@ -1,149 +1,79 @@
 # Antrean Digital
 
-Aplikasi Project Based Learning (PBL) untuk mengelola dua antrean kunjungan pada satu restoran di Kuta: **Makan di Tempat** dan **Bawa Pulang**. Kedua antrean memiliki urutan, posisi, jumlah menunggu, panggilan, dan pengelolaan staf masing-masing. Dibangun menggunakan Laravel 13, PHP 8.3+, MySQL 8.4, Blade, CSS, dan JavaScript biasa. Aplikasi tidak memerlukan proses build atau server Node.js untuk menampilkan halaman.
+Prototipe Project Based Learning (PBL) untuk mengelola dua antrean independen pada satu restoran di Kuta (**Makan di Tempat** `M-…` dan **Bawa Pulang** `B-…`). Dibangun dengan Laravel 13, PHP 8.3+, MySQL/MariaDB (atau SQLite untuk pengembangan lokal), Blade, CSS, dan JavaScript biasa tanpa proses build Node.js.
 
-## Urutan penggunaan
+## Prasyarat & persiapan awal
 
-Jika proyek belum pernah disiapkan pada instalasi ini, mulai dari **Persiapan awal**. Setelah persiapan selesai, langsung ikuti **Menjalankan aplikasi** setiap kali ingin menggunakannya. Persiapan database, pembuatan application key, dan pembuatan akun staf tidak perlu diulang setiap kali menjalankan aplikasi.
+Lakukan langkah berikut **sekali** pada instalasi baru dari direktori utama proyek (tempat `artisan` dan `composer.json` berada):
 
-Semua perintah dijalankan dari folder utama proyek, yaitu folder yang berisi `artisan` dan `composer.json`. Contoh lokasi proyek adalah `D:\Git\PBL`; sesuaikan dengan lokasi hasil clone atau unduhan Anda.
+1. Siapkan PHP 8.3+ (beserta ekstensi PDO MySQL/SQLite), Composer, dan server MySQL/MariaDB (atau SQLite).
+2. Instal dependency dan siapkan `.env` (pertahankan `.env` jika instalasi sudah pernah dikonfigurasi):
 
-## Persiapan awal — sekali untuk setiap instalasi
-
-1. Siapkan PHP 8.3+ beserta extension yang dibutuhkan Laravel, termasuk PDO MySQL, serta Composer dan MySQL 8.4. Pastikan perintah `php` dan `composer` tersedia di terminal.
-2. Clone atau unduh repository, lalu buka PowerShell di folder utama proyek. Instal dependency:
-
-   ```powershell
+   ```bash
    composer install
+   cp .env.example .env
    ```
 
-3. Jika `.env` belum ada, salin file contohnya. Pertahankan `.env` yang sudah dikonfigurasi pada instalasi yang sudah berjalan.
+3. Atur koneksi database pada `.env` (`DB_CONNECTION`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`). Gunakan database khusus proyek; nilai pada `.env.example` hanya contoh.
+4. Buat application key dan jalankan migration:
 
-   ```powershell
-   Copy-Item .env.example .env
-   ```
-
-4. Jalankan server MySQL, lalu buat database baru khusus proyek dan siapkan akun MySQL yang dapat mengaksesnya melalui alat administrasi database yang Anda gunakan. Atur `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, dan `DB_PASSWORD` dalam `.env` sesuai konfigurasi tersebut. Nilai pada `.env.example` hanyalah contoh; port 3311 tidak wajib untuk instalasi baru. Jangan menggunakan database aplikasi lain.
-5. Buat application key dan tabel aplikasi. MySQL harus tetap berjalan saat perintah ini dijalankan.
-
-   ```powershell
+   ```bash
    php artisan key:generate
    php artisan migrate
    ```
 
-6. Buat akun staf untuk masuk ke dasbor dengan perintah berikut:
+5. Buat akun staf (registrasi staf publik tidak tersedia; kata sandi diminta tersembunyi minimal 12 karakter, jangan ditulis di perintah):
 
-   ```powershell
+   ```bash
    php artisan pbl:staff staff@example.test
    ```
 
-   `staff@example.test` adalah **contoh alamat email untuk login**, bukan kata sandi. Ganti dengan alamat email yang ingin digunakan.
+## Menjalankan & menghentikan aplikasi
 
-   **Kata sandi tidak ditulis dalam perintah.** Setelah perintah dijalankan, terminal meminta `Kata sandi baru (minimal 12 karakter)`. Ketik kata sandi pilihan Anda, lalu tekan Enter. Karakter yang diketik disembunyikan oleh terminal. Gunakan email dan kata sandi tersebut untuk masuk ke dasbor staf.
+1. Pastikan server database yang sesuai dengan `.env` aktif.
+2. Jalankan server web lokal (`--quiet` mencegah tautan `/tiket/` tercetak ke log terminal):
 
-   Registrasi staf secara publik tidak tersedia. File login demo `storage/local/demo-credentials.txt` hanya ada pada instalasi demo yang sudah dikonfigurasi dan tidak disertakan dalam Git.
-
-Setelah keenam langkah selesai, lanjutkan ke bagian berikutnya. Gunakan data buatan saat mencoba aplikasi.
-
-## Menjalankan aplikasi — setiap kali digunakan
-
-1. Pastikan server MySQL yang sesuai dengan `.env` sudah berjalan. Jika MySQL dijalankan sebagai layanan otomatis, cukup pastikan layanannya aktif.
-2. Buka PowerShell di folder utama proyek, lalu jalankan server web:
-
-   ```powershell
+   ```bash
    php artisan serve --host=127.0.0.1 --port=8085 --no-reload --quiet
    ```
 
-3. Biarkan terminal tersebut terbuka. Buka [halaman pelanggan](http://127.0.0.1:8085/) atau [dasbor staf](http://127.0.0.1:8085/staf). Untuk mengakses dasbor staf, masuk menggunakan akun yang dibuat saat persiapan awal.
+3. Buka [halaman pelanggan](http://127.0.0.1:8085/) atau [dasbor staf](http://127.0.0.1:8085/staf). Gunakan `--host=0.0.0.0` bila ingin mengakses dari ponsel pada LAN yang sama.
+4. Hentikan server web dengan **Ctrl+C**.
 
-### Pintasan untuk instalasi dengan konfigurasi lokal
+Pada instalasi Windows lokal yang sudah memiliki `storage/local/runtime.json` dan MySQL khusus proyek di `storage/local/mysql`, pintasan `.\scripts\start.ps1` dan `.\scripts\stop-database.ps1` juga tersedia.
 
-Jika instalasi **sudah memiliki** `storage/local/runtime.json` dengan lokasi executable yang benar dan database MySQL proyek yang sudah diinisialisasi di `storage/local/mysql`, perintah berikut dapat menggantikan langkah menjalankan MySQL dan server web di atas:
+## Data demo sintetis
 
-```powershell
-.\scripts\start.ps1
+Untuk menyiapkan data antrean sintetis yang langsung mengaktifkan estimasi dinamis EWMA, ringkasan per jam (WITA), antrean aktif, dan pemberitahuan pembatalan staf sebelum presentasi:
+
+```bash
+php artisan pbl:demo-seed --fresh --save-links
 ```
 
-Konfigurasi lokal ini tidak disertakan dalam Git dan tidak dibuat oleh `composer install` atau `php artisan migrate`. Pada konfigurasi tersebut, skrip memakai MySQL khusus proyek pada port 3311, sehingga koneksi `.env` juga harus sesuai. Skrip tidak menginisialisasi database atau membuat akun MySQL baru. Tanpa `runtime.json`, skrip hanya menjalankan server web menggunakan `php` dari terminal; MySQL tetap perlu dijalankan sendiri.
-
-## Menghentikan aplikasi
-
-Tekan **Ctrl+C** pada terminal server web. Jika MySQL khusus proyek dijalankan melalui `scripts/start.ps1`, hentikan juga melalui:
-
-```powershell
-.\scripts\stop-database.ps1
-```
-
-Jika MySQL dikelola melalui layanan atau alat lain, kelola penghentiannya melalui cara tersebut dengan memperhatikan aplikasi lain yang mungkin memakai server yang sama.
+- `--fresh` menghapus tiket dan riwayat antrean lama tanpa mengubah akun staf (`users`).
+- `--save-links` (opsional) menyimpan tautan tiket demo aktif secara privat ke `storage/local/demo-links.txt` (diabaikan Git); token tidak dicetak ke stdout.
+- Perintah ini diblokir pada lingkungan `production`.
 
 ## Memperbarui aplikasi
 
-Bagian ini berlaku saat memasang pembaruan pada instalasi yang sudah disiapkan. Pertahankan `.env`, application key, akun staf, dan data yang sudah ada; jangan mengulang seluruh persiapan awal.
+Cadangkan database sebelum menerapkan pembaruan. Pertahankan `.env`, application key, akun staf, dan data yang ada, lalu jalankan `composer install` (bila dependency berubah) dan `php artisan migrate` (bila ada migration baru). Catatan kompatibilitas dan rollback tiap migration terdokumentasi di [docs/design.md](docs/design.md).
 
-Cadangkan database sebelum menerapkan perubahan schema. Setelah memperbarui kode, jalankan `composer install` bila dependency berubah dan `php artisan migrate` bila pembaruan menambahkan migration. Pastikan MySQL aktif saat menjalankan migration.
+## Verifikasi & pengujian
 
-Untuk pembaruan dari versi satu antrean, migration `2026_11_17_000001_add_queue_types` menambahkan jenis layanan ke tiket dan riwayat. Data antrean meja sebelumnya masuk Makan di Tempat; nomor, tautan privat, status, waktu, dan riwayatnya dipertahankan. Rollback memerlukan penghentian sementara seluruh penulisan; migration menolak rollback apabila tiket atau riwayat Bawa Pulang masih ada agar klasifikasi layanan tidak hilang.
+Pengujian memakai `RefreshDatabase`; jangan mengarahkannya ke database operasional. Pastikan `.env.testing` memakai database berakhiran `_testing` (atau jalankan dengan SQLite `:memory:`). Skrip concurrency menghapus dan membuat ulang tabel khusus di database disposable `pbl_concurrency`.
 
-Pembaruan pilihan pelanggan memakai migration `2026_11_18_000001_add_customer_queue_options`. Setelah backup dan penghentian sementara seluruh penulisan, jalankan `php artisan migrate` sebelum menggunakan kode baru. Migration menambahkan urutan antrean terpisah dan hubungan tiket pengganti tanpa mengubah nomor, status, waktu, hash akses atau riwayat lama. Rollback ditolak jika beri giliran/perpindahan layanan sudah digunakan karena urutan dan hubungan riwayat harus dipertahankan.
-
-Migration `2026_11_18_000002_add_auto_call_settings` menambahkan pengaturan panggilan otomatis untuk kedua layanan. Setelah migration, pengaturan awal keduanya **Nonaktif**. Pemberitahuan pembatalan memakai riwayat yang tersedia dan dapat tampil sebelum migration pengaturan ini.
-
-Migration `2026_11_25_000001_add_service_estimate_seeds` menambahkan nilai awal estimasi per layanan (`dine_in_seed_minutes` dan `takeaway_seed_minutes`, keduanya default kosong/`null`) untuk digunakan saat tiket selesai dalam 60 menit terakhir masih kurang dari 3.
-
-Migration `2026_11_27_000001_add_active_ticket_quotas` menambahkan kuota tiket aktif yang terpisah untuk kedua layanan. Setelan awal kosong, sehingga staf dapat memilih kuota sesuai kondisi restoran.
-
-Migration `2026_11_27_000002_add_restaurant_operations` menambahkan status operasional, jam pendaftaran, dan batas ETA. Instalasi yang sudah berjalan tetap Berjalan dengan jam dan batas baru kosong sampai staf mengaturnya.
-
-Migration `2026_11_30_000001_add_service_ticket_numbering` memisahkan counter nomor tiket per layanan (`next_dine_in_number` untuk `M-…` dan `next_takeaway_number` untuk `B-…`) serta mengganti indeks unik `number` menjadi komposit `(queue_type, number)` sambil mempertahankan `next_number` sebagai urutan `queue_order` yang monoton. Rollback ditolak apabila kedua layanan sudah memiliki angka tiket yang sama.
-
-Migration `2026_11_30_000002_add_takeaway_processing_capacity` menambahkan batas kapasitas pemrosesan bersamaan Bawa Pulang (`takeaway_processing_capacity`, default kosong/`null`) untuk membatasi jumlah tiket Bawa Pulang berstatus Dipanggil dan Hadir secara serentak.
-
-Migration `2026_11_30_000003_add_operation_reasons` menambahkan `operation_reason` dan `operation_note` pada `queue_settings` untuk menyimpan alasan jeda/penutupan operasional beserta catatan opsional staf.
-
-## Verifikasi
-
-Bagian ini untuk pengembangan dan pengujian, bukan langkah wajib setiap kali menjalankan aplikasi. Siapkan database pengujian terpisah, salin konfigurasi `.env` menjadi `.env.testing`, lalu sesuaikan `APP_ENV=testing`, `DB_DATABASE`, dan kredensialnya. Nama database pengujian harus berakhiran `_testing`. Pengujian menggunakan `RefreshDatabase`; jangan mengarahkannya ke database operasional.
-
-```powershell
-php artisan test --compact
-php tests/Support/concurrency.php
-node --check public/app.js
+```bash
+DB_CONNECTION=sqlite DB_DATABASE=:memory: DB_URL= php artisan test --compact
+php artisan test --compact                # memakai .env.testing (*_testing)
+php tests/Support/concurrency.php         # memakai pbl_concurrency (MySQL/MariaDB)
+node --check public/app.js                # cek sintaks JS (Node tidak wajib untuk menjalankan app)
 ```
 
-Pengembangan, pengujian otomatis, dan pemeriksaan akses serentak menggunakan database terpisah. Nama yang digunakan pada konfigurasi demo adalah `pbl`, `pbl_testing`, dan `pbl_concurrency`. Skrip concurrency **menghapus dan membuat ulang tabel hanya di dalam `pbl_concurrency`**, yang harus disiapkan khusus untuk data pengujian yang boleh dihapus. Suite pengujian utama menggunakan koneksi dalam `.env.testing`. Node.js hanya diperlukan untuk pemeriksaan sintaks JavaScript di atas, bukan untuk menjalankan aplikasi.
+## Dokumentasi & keamanan
 
-Hasil pemeriksaan dan batas verifikasinya dicatat dalam [docs/verification.md](docs/verification.md).
+- **Spesifikasi fitur & aturan antrean:** [docs/specification.md](docs/specification.md)
+- **Arsitektur, class diagram, ERD & endpoint:** [docs/design.md](docs/design.md)
+- **Riwayat verifikasi & batas pengujian:** [docs/verification.md](docs/verification.md)
+- **Panduan kanonis & keputusan proyek:** `Z:\Projects\Project Based Learning` (`AGENTS.md`, `INDEX.md`, `DECISIONS.md`).
 
-## Alur dan aturan antrean
-
-Jenis layanan, nama pelanggan, dan jumlah orang wajib diisi; nomor telepon bersifat opsional. Halaman pelanggan mendukung antarmuka dwibahasa (**Indonesia / Inggris**, F9) melalui pemilih bahasa di header (`POST /bahasa`) sambil menjaga halaman staf tetap berbahasa Indonesia. Pada formulir pelanggan, jumlah orang dibatasi 1 sampai 10 (rombongan lebih dari 10 orang diminta menghubungi staf); staf tetap dapat mendaftarkan rombongan lebih dari 10 orang melalui halaman tambah antrean staf. Pelanggan menyimpan tautan pribadi menuju tiket antreannya. Halaman tiket hanya menghitung posisi, perkiraan, dan panggilan pada layanan tiket tersebut. Staf memilih tab layanan, lalu memanggil menurut urutan antrean saat ini: urutan masuk, dengan penyesuaian jika pelanggan memberi giliran. Panggilan pada satu antrean tidak memajukan antrean lainnya.
-
-Kedua layanan mempertahankan tahap Menunggu → Dipanggil → Hadir → Selesai. Staf mengonfirmasi kedatangan sebelum menyelesaikan tiket. Pada Makan di Tempat, selesai berarti sudah diarahkan ke meja; Bawa Pulang menampilkan konfirmasi penyelesaian layanan oleh staf tanpa menambah tahap pemesanan/penyiapan baru. Beberapa pelanggan tetap dapat dipanggil dan menunggu kedatangan secara bersamaan.
-
-Sebelum memanggil, staf melihat nomor dan jumlah orang pada rombongan berikutnya. Untuk Makan di Tempat, periksa apakah ada meja yang muat. Jika rombongan berikutnya berubah sebelum klik diproses, dasbor meminta staf memeriksa kembali nomor dan jumlah orang.
-
-Untuk membatasi pendaftaran, pilih tab layanan dan buka **Kuota pendaftaran**. Kuota menghitung tiket Menunggu, Dipanggil, dan Hadir. Staf juga dapat memasang batas perkiraan tunggu per layanan. Kosongkan setiap nilai untuk melepas batas tersebut. Saat kuota tercapai atau perkiraan tunggu melebihi batas, layanan tampil **Penuh**. Tiket yang sudah terdaftar tetap dapat diproses.
-
-Atur jam buka pendaftaran, jam tutup, dan batas 30–60 menit sebelum tutup pada pengaturan operasional. Jam berlaku setiap hari dalam WITA. Setelah batas, staf masih dapat melayani tiket yang ada. Dari panel operasional, **Jeda** memerlukan alasan jeda (ditambah catatan opsional), menahan panggilan, membekukan waktu hadir sambil menyimpan tiket, dan menampilkan alasannya kepada pelanggan. **Tutup** memerlukan alasan penutupan (ditambah catatan opsional) dan membatalkan tiket Menunggu dan Dipanggil dengan riwayat, sementara tiket Hadir dapat diselesaikan. Gunakan **Buka kembali** untuk menghapus alasan operasional dan menerima pendaftaran baru sesuai jam dan batas aktif. Saat layanan berstatus **Penuh** karena kuota atau batas ETA, halaman pendaftaran menampilkan perkiraan buka kembali (rentang 5 menit + perkiraan jam WITA) berdasarkan laju layanan EWMA/nilai awal bila tersedia, atau pemberitahuan apabila melewati batas tutup harian.
-
-Nomor memakai urutan independen per layanan tanpa reset tengah malam: `M-001, M-002, …` untuk Makan di Tempat dan `B-001, B-002, …` untuk Bawa Pulang. Pencarian pada dasbor staf mendukung prefiks layanan aktif (`M-…` atau `B-…`) maupun angka tanpa prefiks, tanpa mencocokkan prefiks layanan lain. Estimasi waktu tunggu dihitung dinamis per layanan dari selang antar-panggilan hingga 10 tiket selesai terakhir dalam 60 menit (berbobot jumlah orang di depan untuk Makan di Tempat, per tiket untuk Bawa Pulang) dan ditampilkan dalam rentang kelipatan 5 menit. Jika kurang dari 3 tiket selesai, sistem memakai nilai awal per layanan bila sudah diatur staf.
-
-Pembatalan atau tindakan melewati antrean mengakhiri tiket. Pelanggan yang kembali harus mengambil nomor baru.
-
-Jika pelanggan membatalkan tiketnya setelah dipanggil, dasbor staf menampilkan pemberitahuan terbaru dari kedua layanan, termasuk nomor tiket, layanan dan waktu pembatalan. Untuk mengaktifkan **Panggilan otomatis**, pilih tab layanan, buka pengaturannya, pilih **Aktif**, lalu simpan. Sistem akan memanggil satu tiket berikutnya yang sedang menunggu di layanan tersebut dan mencantumkan nomornya pada pemberitahuan. Jika antrean kosong saat pembatalan, staf tetap memanggil pendaftar berikutnya secara manual.
-
-Pada **Ubah atau batalkan antrean**, pelanggan dapat tetap menunggu, pindah layanan, memberi giliran atau membatalkan dengan alasan. Pindah/beri giliran hanya tersedia saat Menunggu; pembatalan juga tersedia saat Dipanggil. Pindah layanan menutup nomor lama dan membuat nomor baru di akhir antrean tujuan; simpan tautan tiket baru. Beri giliran memundurkan posisi di belakang hingga tiga pelanggan yang masih menunggu dalam layanan yang sama, tanpa mengganti nomor. Jika kurang dari tiga, pindah ke akhir; jika tidak ada, posisi tidak berubah. Tindakan ini dapat dikonfirmasi lagi, sedangkan pengiriman ulang permintaan yang sama tidak memindahkan dua kali.
-
-Batas hadir awal adalah 15 menit untuk Makan di Tempat dan 10 menit untuk Bawa Pulang. Saat waktu habis, staf dapat mengonfirmasi kedatangan, memilih **Lewati**, atau memberikan satu kali **Perpanjang 15 menit**. Pelanggan yang dilewati perlu mengambil nomor baru. Untuk permintaan seperti pelanggan kehilangan tautan, staf tetap dapat memilih **Batalkan** dengan alasan. Batas hadir dan akurasi estimasi masih perlu divalidasi bersama pihak restoran.
-
-Melalui menu **Ringkasan per jam** (`GET /staf/ringkasan`, F11), staf terautentikasi dapat melihat distribusi jumlah antrean per jam (WITA) menurut tanggal dan jenis layanan, lengkap dengan jam tersibuk, rincian status, opsi tampilan semua 24 jam, dan tanpa menampilkan data pribadi pelanggan (nama, telepon, atau hash token).
-
-## Dokumentasi dan keamanan
-
-Lihat [spesifikasi](docs/specification.md), [rancangan sistem](docs/design.md), dan [catatan verifikasi](docs/verification.md). Panduan kanonis dan sumber akademik berada di `Z:\Projects\Project Based Learning` (`\\TRUENAS\Vault\Projects\Project Based Learning`); baca `AGENTS.md`, `INDEX.md`, dan `DECISIONS.md` di sana. Seluruh presentasi bersifat historis dan tidak menjadi sumber otoritatif saat ini. Proposal revisi 29 halaman telah diindeks sebagai sumber tersedia, tetapi tidak menyetujui seluruh aturan usulannya. Direktori `reference/` yang dipensiunkan bukan baseline sumber saat ini.
-
-Presentasi pada 3 November 2026 merupakan PBL Tahap 1 yang berfokus pada perancangan. Aplikasi yang sudah berjalan tidak berarti seluruh deliverable penilaian atau validasi bersama pihak restoran telah selesai.
-
-Tautan tiket merupakan rahasia akses. Jangan membagikan tangkapan layar URL atau log yang memuat tautan tersebut. Saat mengonfigurasi Nginx, gunakan `public` sebagai document root, nonaktifkan access log untuk rute `/tiket/`, aktifkan HTTPS, dan cegah akses ke `.env`, `storage`, serta root proyek.
-
-Konfigurasi produksi dan kebijakan retensi data belum termasuk dalam demo lokal ini. Aplikasi tidak mencakup notifikasi SMS/WhatsApp, akun pelanggan, pembayaran, pemesanan menu, atau pemantauan ketersediaan meja secara otomatis.
+Tautan `/tiket/{token}` adalah rahasia akses; jangan menaruh URL tiket, kredensial, atau data pelanggan asli di Git, tangkapan layar, atau log. Prototipe lokal ini tidak mencakup SMS/WhatsApp, akun pelanggan, pembayaran, pemesanan menu, reservasi meja jauh hari, atau konfigurasi produksi.

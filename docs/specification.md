@@ -1,5 +1,15 @@
 # Spesifikasi dan catatan keputusan
 
+## Penyempurnaan pra-demo (salin tautan, lokalisasi error, perbaikan polling, dan data demo) — 24 Desember 2026
+
+Penyempurnaan kualitas demo pada commit `a12b62b` tanpa mengubah aturan bisnis inti atau schema database:
+
+- **Salin tautan tiket pelanggan:** halaman tiket aktif (`Waiting`, `Called`, `Arrived`) menampilkan tombol dwibahasa **Salin tautan tiket** / **Copy ticket link** (`data-copy-link="current"` pada `resources/views/customer/ticket.blade.php`, disembunyikan bila JavaScript nonaktif) yang menyalin `location.origin + location.pathname` melalui `navigator.clipboard` dengan fallback `execCommand('copy')` untuk demo HTTP LAN serta pemulihan fokus dan pengumuman `aria-live="polite"`.
+- **Tautan privat satu kali setelah tambah manual staf:** `POST /staf/tambah` (`StaffQueueController::store`) mem-flash `created_ticket_link` satu kali ke sesi untuk ditampilkan di atas papan dasbor (`resources/views/staff/dashboard.blade.php`) lengkap dengan kolom baca-saja dan tombol salin. Token mentah tetap tidak disimpan di database, tidak muncul pada `/staf/status`, dan halaman `/staf` mengirim header `Cache-Control: no-store, private` serta `Referrer-Policy: no-referrer`.
+- **Lokalisasi penuh error pelanggan (`F9`):** seluruh pesan `ValidationException` yang dapat dicapai pelanggan pada `QueueService` dan `QueueOperationMode::label()` dipindahkan ke `lang/{id,en}/queue.php` agar mode Inggris tidak menampilkan pesan error berbahasa Indonesia.
+- **Proteksi redirect polling:** permintaan polling `fetch()` pada `public/app.js` dan tiga endpoint polling JSON (`/antrean/status`, `/tiket/{token}/status`, `/staf/status`) menandai `X-Requested-With: XMLHttpRequest` sehingga `StartSession::storeCurrentUrl()` tidak menimpa `_previous.url` pada halaman `no-referrer` ketika terjadi error validasi.
+- **Data demo sintetis:** perintah `php artisan pbl:demo-seed [--fresh] [--save-links]` (`DemoQueueSeederService`) mengisi kondisi pertengahan shift sintetis (EWMA dinamis aktif, data ringkasan per jam hari ini WITA, tiket aktif/batas habis, dan pemberitahuan pembatalan D05) sambil menolak eksekusi di `production`, mempertahankan akun staf (`users`), dan menjaga token keluar dari stdout.
+
 ## Ringkasan jumlah antrean per jam (F11 backend & UI) — 2 Desember 2026
 
 Pengguna menyetujui D13 untuk melengkapi F11 (S-PROP-REV p. 19), meliputi backend agregasi dan antarmuka staf pada commit `255053a`:
